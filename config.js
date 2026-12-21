@@ -1,6 +1,5 @@
-// Maruthi Computer Education Center - Live Cloud Config (v5)
 window.MCEC_CONFIG = {
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: "",
+  SUPABASE_URL: "https://nzcdssrvanrzxdcvfjlv.supabase.co",
+  SUPABASE_ANON_KEY: "YOUR-ANON-PUBLIC-KEY",
   DEFAULT_LOGO_DATA_URI: ""
 };
