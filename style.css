@@ -520,3 +520,29 @@ table.mc-official-table tr.summary-row td { background: #eff6ff; font-weight: 90
   .mc-v10-preview-wrap { padding: 0 !important; background: #fff !important; }
   .mc-sheet-container { box-shadow: none !important; margin: 0 !important; }
 }
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.table-wrap, table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 768px) {
+  .sidebar, .nav-menu {
+    width: 100%;
+    position: relative;
+  }
+  .dashboard-grid, .cards-row {
+    grid-template-columns: 1fr !important;
+    gap: 10px;
+  }
+  .topbar, header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
