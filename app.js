@@ -1844,3 +1844,58 @@ populateCourseDropdown();
     }
   };
 })();
+// --- Supabase Auto-Sync Patch (students + portal_settings) ---
+(function () {
+  function getSb() {
+    if (typeof supabaseClient !== "undefined" && supabaseClient) return supabaseClient;
+    const url = (window.MCEC_CONFIG && window.MCEC_CONFIG.SUPABASE_URL) || localStorage.getItem("mcec_sb_url") || "";
+    const key = (window.MCEC_CONFIG && window.MCEC_CONFIG.SUPABASE_ANON_KEY) || localStorage.getItem("mcec_sb_key") || "";
+    if (url && key && window.supabase) {
+      return window.supabase.createClient(url, key);
+    }
+    return null;
+  }
+
+  window.syncHomeCmsToSupabase = async function (cmsObj) {
+    const sb = getSb();
+    if (!sb) return alert("Supabase URL/Key ಸರಿಯಾಗಿಲ್ಲ.");
+    const payload = cmsObj || (typeof homeCms !== "undefined" ? homeCms : {});
+    const { error } = await sb.from("portal_settings").upsert({
+      key: "home_cms_v5",
+      value_json: payload,
+      updated_at: new Date().toISOString()
+    });
+    if (error) {
+      console.error("portal_settings error:", error);
+      alert("Supabase portal_settings save failed: " + error.message);
+    } else {
+      alert("portal_settings ನಲ್ಲಿ ಡೇಟಾ ಸೇವ್ ಆಗಿದೆ!");
+    }
+  };
+
+  window.syncAllStudentsToSupabase = async function () {
+    const sb = getSb();
+    if (!sb) return alert("Supabase URL/Key ಸರಿಯಾಗಿಲ್ಲ.");
+    if (typeof students === "undefined" || !Array.isArray(students)) return;
+    const rows = students.map((s) => ({
+      reg_no: s.regNo,
+      name: s.name,
+      father_name: s.fatherName || "",
+      course: s.course || "",
+      phone: s.phone || "",
+      total_fee: Number(s.totalFee || 0),
+      paid_fee: Number(s.paidFee || 0),
+      exam_status: s.examStatus || "Not Appeared",
+      course_status: s.courseStatus || "Pursuing",
+      marks_card_status: s.marksCardStatus || "Not Issued",
+      data_json: s
+    }));
+    const { error } = await sb.from("students").upsert(rows);
+    if (error) {
+      console.error("students sync error:", error);
+      alert("Supabase students sync failed: " + error.message);
+    } else {
+      alert("ಎಲ್ಲಾ students ಡೇಟಾ Supabase ಗೆ ಸೇವ್ ಆಗಿದೆ!");
+    }
+  };
+})();
