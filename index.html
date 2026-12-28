@@ -140,11 +140,13 @@
       <button class="side-btn" data-tab="marks" onclick="showTab('marks', this)">Marks & Status Entry</button>
       <button class="side-btn" data-tab="courses" onclick="showTab('courses', this)">Courses & Fees</button>
       <button class="side-btn" data-tab="fees" onclick="showTab('fees', this)">Fees Status (Wise)</button>
+      <button class="side-btn" data-tab="expenses" onclick="showTab('expenses', this)">Expenses Entry</button>
       <button class="side-btn" data-tab="idcard" onclick="showTab('idcard', this)">ID Card (PDF/Print)</button>
       <button class="side-btn" data-tab="markscard" onclick="showTab('markscard', this)">Marks Card</button>
       <button class="side-btn" data-tab="certificate" onclick="showTab('certificate', this)">Certificate</button>
       <button class="side-btn" data-tab="examBuilder" onclick="showTab('examBuilder', this)">Online Exam Setup (Admin)</button>
       <button class="side-btn" data-tab="onlineExam" onclick="showTab('onlineExam', this)">Online Exam Login</button>
+      <button class="side-btn" data-tab="branchTeachers" onclick="showTab('branchTeachers', this)">Branch Teachers</button>
       <button class="side-btn" data-tab="accessControl" onclick="showTab('accessControl', this)">Logins, Logo & Show/Hide</button>
       <button class="side-btn" data-tab="settings" onclick="showTab('settings', this)">Supabase / Cloud Sync</button>
     </aside>
@@ -160,7 +162,42 @@
           <div class="stat-card"><h3>Pending Fees</h3><p id="statPending">₹0</p></div>
           <div class="stat-card"><h3>Marks Cards Issued</h3><p id="statIssued">0</p></div>
           <div class="stat-card"><h3>Present Today</h3><p id="statPresent">0</p></div>
+          <div class="stat-card" style="border-left-color:#0f766e;"><h3>Total Income (Fees)</h3><p id="statTotalIncome">₹0</p></div>
+          <div class="stat-card" style="border-left-color:#dc2626;"><h3>Total Expenses</h3><p id="statTotalExpenses">₹0</p></div>
+          <div class="stat-card" style="border-left-color:#d97706;"><h3>Net Balance</h3><p id="statNetBalance">₹0</p></div>
         </div>
+        <div class="card" style="border-top:4px solid #0f766e;">
+          <h3 class="sub-head">Total Income &amp; Expenses Status Dashboard</h3>
+          <div class="stats-grid" style="margin-bottom:12px;">
+            <div class="stat-card" style="border-left-color:#0f766e;"><h3>Total Income (Collected Fees)</h3><p id="dashIncomeVal">₹0</p></div>
+            <div class="stat-card" style="border-left-color:#dc2626;"><h3>Total Expenses</h3><p id="dashExpenseVal">₹0</p></div>
+            <div class="stat-card" style="border-left-color:#1b365d;"><h3>Net Profit / Balance</h3><p id="dashNetVal">₹0</p></div>
+            <div class="stat-card" style="border-left-color:#f59e0b;"><h3>Pending Student Fees</h3><p id="dashPendingVal">₹0</p></div>
+          </div>
+          <div class="toolbar">
+            <select id="dashExpCatFilter" onchange="renderDashboardFinance()">
+              <option value="">All Expense Categories</option>
+              <option value="Rent">Rent</option>
+              <option value="Electricity">Electricity</option>
+              <option value="Salary">Salary</option>
+              <option value="Internet / Software">Internet / Software</option>
+              <option value="Maintenance">Maintenance</option>
+              <option value="Stationery / Printing">Stationery / Printing</option>
+              <option value="Other">Other</option>
+            </select>
+            <button class="btn-primary btn-sm" onclick="jumpTab('expenses')">+ Add / Manage Expenses</button>
+            <button class="btn-secondary btn-sm" onclick="jumpTab('fees')">Manage Fees Status</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Category</th><th>Entries</th><th>Total Amount (₹)</th></tr>
+              </thead>
+              <tbody id="dashExpenseSummaryBody"></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="card">
           <h3>Quick Actions</h3>
           <div class="toolbar">
@@ -317,7 +354,62 @@
         </div>
       </div>
 
-      <!-- Marks Entry & Status -->
+
+        <div id="gpsAttendanceCard" class="card" style="border-top:4px solid #0f766e;">
+          <h3 class="sub-head">GPS Location + Live Photo Attendance (Teacher / Branch)</h3>
+          <div class="form-grid">
+            <div>
+              <label>Branch Code</label>
+              <input type="text" id="gpsBranchCode" placeholder="e.g. SUB01" />
+            </div>
+            <div>
+              <label>GPS Coordinates (Lat, Lng)</label>
+              <div style="display:flex;gap:6px;">
+                <input type="text" id="gpsCoordsDisplay" readonly placeholder="Click Capture GPS" />
+                <button type="button" class="btn-secondary btn-sm" onclick="captureGpsLocation()">GPS</button>
+              </div>
+            </div>
+            <div>
+              <label>Location / Landmark Note</label>
+              <input type="text" id="gpsAddressNote" placeholder="e.g. Mariyammanahalli Branch" />
+            </div>
+            <div>
+              <label>Live Camera / Photo Proof *</label>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn-secondary btn-sm" onclick="openGpsCamera()">Open Camera</button>
+                <input type="file" id="gpsPhotoFile" accept="image/*" capture="environment" onchange="onGpsPhotoFileChange(this)" style="max-width:190px;" />
+              </div>
+            </div>
+          </div>
+          <div id="gpsCameraBox" class="hidden" style="margin-top:12px;background:#0f172a;padding:12px;border-radius:8px;color:#fff;">
+            <video id="gpsVideoStream" autoplay playsinline style="width:100%;max-width:340px;border-radius:6px;display:block;margin:0 auto 8px;"></video>
+            <div class="toolbar" style="justify-content:center;margin-bottom:0;">
+              <button type="button" class="btn-primary btn-sm" onclick="snapGpsCameraPhoto()">Capture Photo</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="closeGpsCamera()">Close Camera</button>
+            </div>
+            <canvas id="gpsPhotoCanvas" class="hidden"></canvas>
+          </div>
+          <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px;">
+            <img id="gpsPhotoPreview" src="" alt="GPS Photo Preview" class="hidden" style="width:96px;height:112px;object-fit:cover;border-radius:6px;border:2px solid #0f766e;" />
+            <div style="flex:1;min-width:220px;">
+              <p id="gpsStatusText" class="hint" style="margin-top:0;font-weight:700;color:#0f766e;">GPS: Not captured yet • Photo: Not captured yet</p>
+              <button type="button" class="btn-primary" style="margin-top:8px;" onclick="submitGpsPhotoAttendance()">Submit GPS + Photo Attendance</button>
+            </div>
+          </div>
+          <h4 style="margin-top:16px;color:#1b365d;">GPS + Photo Attendance Logs</h4>
+          <div class="table-wrap" style="margin-top:8px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Photo</th><th>Date / Time</th><th>Branch</th><th>User / Role</th><th>GPS Location</th><th>Status</th><th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="gpsAttendanceLogsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+            <!-- Marks Entry & Status -->
       <div id="tab-marks" class="tab-pane hidden">
         <h2>Marks Entry & Exam / Course Status</h2>
         <div class="toolbar">
@@ -418,6 +510,183 @@
             </thead>
             <tbody id="feeTableBody"></tbody>
           </table>
+        </div>
+
+        <!-- Branch Office: Send Collected Student Fees to Head Office (Admin) -->
+        <div id="branchFeeRemitCard" class="card hidden" style="margin-top:18px;border-top:4px solid #0f766e;">
+          <h3 class="sub-head">Send Student Fees Received to Head Office (Admin)</h3>
+          <form onsubmit="submitBranchFeeRemittance(event)">
+            <div class="form-grid">
+              <div>
+                <label>Student (Reg No - Name) *</label>
+                <select id="remitStudentSelect" required onchange="onRemitStudentChange()"></select>
+              </div>
+              <div>
+                <label>Fees Received Amount (₹) *</label>
+                <input type="number" id="remitAmount" min="1" required placeholder="e.g. 2000" />
+              </div>
+              <div>
+                <label>Bill No. *</label>
+                <input type="text" id="remitBillNo" required placeholder="e.g. BILL-2026-001" />
+              </div>
+              <div>
+                <label>Payment Date *</label>
+                <input type="date" id="remitDate" required />
+              </div>
+              <div>
+                <label>Upload Bill / Receipt (Image/PDF) *</label>
+                <input type="file" id="remitBillFile" accept="image/*,.pdf" required />
+              </div>
+              <div>
+                <label>Remarks</label>
+                <input type="text" id="remitRemarks" placeholder="Cash / UPI / Receipt note" />
+              </div>
+            </div>
+            <button type="submit" class="btn-primary" style="margin-top:12px;">Send Fees Received to Admin</button>
+          </form>
+        </div>
+
+        <!-- Head Office (Admin): Branch Fee Remittances & Bill Verification -->
+        <div id="adminFeeRemitCard" class="card hidden" style="margin-top:18px;border-top:4px solid #1b365d;">
+          <h3 class="sub-head">Branch Fees Remittances (Admin Received Status &amp; Bills)</h3>
+          <div class="toolbar">
+            <select id="remitStatusFilter" onchange="renderFeeRemittances()">
+              <option value="">All Status</option>
+              <option value="Sent to Admin">Sent to Admin</option>
+              <option value="Admin Received">Admin Received</option>
+            </select>
+            <input type="text" id="remitSearch" placeholder="Search Bill No, Branch, Student..." oninput="renderFeeRemittances()" style="min-width:240px;" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Branch</th>
+                  <th>Student</th>
+                  <th>Bill No.</th>
+                  <th>Amount (₹)</th>
+                  <th>Bill File</th>
+                  <th>Status</th>
+                  <th>Admin Action</th>
+                </tr>
+              </thead>
+              <tbody id="feeRemittancesBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Branch History Table (Visible to Branch Login) -->
+        <div id="branchFeeHistoryCard" class="card hidden" style="margin-top:18px;">
+          <h3 class="sub-head">My Sent Fee Remittances &amp; Admin Received Status</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Student</th>
+                  <th>Bill No.</th>
+                  <th>Amount (₹)</th>
+                  <th>Bill File</th>
+                  <th>Status</th>
+                  <th>Received At</th>
+                </tr>
+              </thead>
+              <tbody id="branchFeeHistoryBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+
+      <!-- Admin Expenses Entry & Management -->
+      <div id="tab-expenses" class="tab-pane hidden">
+        <h2>Expenses Entry &amp; Management (Admin)</h2>
+        <div class="stats-grid">
+          <div class="stat-card" style="border-left-color:#0f766e;"><h3>Total Income (Fees)</h3><p id="expTabIncome">₹0</p></div>
+          <div class="stat-card" style="border-left-color:#dc2626;"><h3>Total Expenses</h3><p id="expTabTotal">₹0</p></div>
+          <div class="stat-card" style="border-left-color:#1b365d;"><h3>Net Balance</h3><p id="expTabBalance">₹0</p></div>
+        </div>
+
+        <div id="adminExpenseFormCard" class="card" style="border-top:4px solid #dc2626;">
+          <h3 class="sub-head" id="expenseFormTitle">Create New Expense Entry</h3>
+          <form id="expenseForm" onsubmit="saveExpenseEntry(event)">
+            <input type="hidden" id="expEditId" value="" />
+            <div class="form-grid">
+              <div>
+                <label>Date *</label>
+                <input type="date" id="expDate" required />
+              </div>
+              <div>
+                <label>Category *</label>
+                <select id="expCategory" required>
+                  <option value="Rent">Rent</option>
+                  <option value="Electricity">Electricity</option>
+                  <option value="Salary">Salary</option>
+                  <option value="Internet / Software">Internet / Software</option>
+                  <option value="Maintenance">Maintenance</option>
+                  <option value="Stationery / Printing">Stationery / Printing</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label>Title / Description *</label>
+                <input type="text" id="expTitle" placeholder="e.g. Office Rent / BESCOM Bill" required />
+              </div>
+              <div>
+                <label>Amount (₹) *</label>
+                <input type="number" id="expAmount" min="1" step="0.01" placeholder="e.g. 4500" required />
+              </div>
+              <div>
+                <label>Payment Mode</label>
+                <select id="expMode">
+                  <option value="Cash">Cash</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="Cheque">Cheque</option>
+                </select>
+              </div>
+              <div>
+                <label>Voucher / Bill No.</label>
+                <input type="text" id="expVoucher" placeholder="e.g. EXP-001" />
+              </div>
+              <div>
+                <label>Branch</label>
+                <input type="text" id="expBranch" placeholder="Main / SUB01" />
+              </div>
+            </div>
+            <div class="toolbar" style="margin-top:12px;">
+              <button type="submit" class="btn-primary" id="expSubmitBtn">+ Create Expense</button>
+              <button type="button" class="btn-secondary hidden" id="expCancelEditBtn" onclick="cancelExpenseEdit()">Cancel Edit</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3 class="sub-head">Expenses Ledger (Edit &amp; Delete)</h3>
+          <div class="toolbar">
+            <input type="text" id="expSearch" placeholder="Search title, voucher, branch..." oninput="renderExpenses()" style="min-width:240px;" />
+            <select id="expFilterCat" onchange="renderExpenses()">
+              <option value="">All Categories</option>
+              <option value="Rent">Rent</option>
+              <option value="Electricity">Electricity</option>
+              <option value="Salary">Salary</option>
+              <option value="Internet / Software">Internet / Software</option>
+              <option value="Maintenance">Maintenance</option>
+              <option value="Stationery / Printing">Stationery / Printing</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th><th>Voucher</th><th>Category</th><th>Title</th><th>Branch</th><th>Mode</th><th>Amount (₹)</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="expensesTableBody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -1000,7 +1269,46 @@
         <div id="examResultCard" class="card hidden"></div>
       </div>
 
-      <!-- Admin Control: Add/Change Logins + Logo + Show/Hide -->
+
+      <div id="tab-branchTeachers" class="tab-pane hidden">
+        <h2>Branch Teachers Management (Admin Control)</h2>
+        <div id="branchTeacherFormCard" class="card" style="border-top:4px solid #1b365d;">
+          <h3 class="sub-head" id="btFormTitle">Add / Edit Branch Teacher</h3>
+          <form onsubmit="saveBranchTeacher(event)">
+            <input type="hidden" id="btEditId" value="" />
+            <div class="form-grid">
+              <div><label>Branch *</label><select id="btBranchCode" required></select></div>
+              <div><label>Teacher Name *</label><input type="text" id="btName" required /></div>
+              <div><label>Phone</label><input type="text" id="btPhone" /></div>
+              <div><label>Subject / Course</label><input type="text" id="btSubject" /></div>
+              <div><label>Login Username *</label><input type="text" id="btUsername" required /></div>
+              <div><label>Login Password *</label><input type="text" id="btPassword" required /></div>
+              <div><label>Status</label><select id="btActive"><option value="true">Active</option><option value="false">Disabled</option></select></div>
+            </div>
+            <div class="toolbar" style="margin-top:12px;">
+              <button type="submit" class="btn-primary" id="btSubmitBtn">+ Add Branch Teacher</button>
+              <button type="button" class="btn-secondary hidden" id="btCancelBtn" onclick="cancelBranchTeacherEdit()">Cancel Edit</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <h3 class="sub-head">Branch Teachers Directory</h3>
+          <div class="toolbar">
+            <select id="btFilterBranch" onchange="renderBranchTeachers()"><option value="">All Branches</option></select>
+            <input type="text" id="btSearch" placeholder="Search teacher, username, branch..." oninput="renderBranchTeachers()" style="min-width:240px;" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Branch</th><th>Teacher Name</th><th>Subject</th><th>Phone</th><th>Login ID</th><th>Password</th><th>Status</th><th>Admin Actions</th></tr>
+              </thead>
+              <tbody id="branchTeachersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+            <!-- Admin Control: Add/Change Logins + Logo + Show/Hide -->
       <div id="tab-accessControl" class="tab-pane hidden">
         <h2>Admin Control — Add/Change Logins, Logo & Show/Hide</h2>
         <div class="card">
@@ -1077,6 +1385,42 @@
       </div>
     </div>
   </section>
+
+  <!-- Edit Student Fee Modal (Admin) -->
+  <div id="editFeeModal" class="modal hidden" onclick="if(event.target===this)closeEditFeeModal()">
+    <div class="modal-card" style="max-width:460px;width:95%;">
+      <span class="close-btn" onclick="closeEditFeeModal()">&times;</span>
+      <h3 style="margin-bottom:10px;color:#1b365d;">Edit Student Fees Entry</h3>
+      <form onsubmit="saveEditedFee(event)">
+        <input type="hidden" id="editFeeRegNo" />
+        <label>Student</label>
+        <input type="text" id="editFeeStudentLabel" disabled />
+        <label>Total Fee (₹)</label>
+        <input type="number" id="editFeeTotal" min="0" step="0.01" required />
+        <label>Paid Fee (₹)</label>
+        <input type="number" id="editFeePaid" min="0" step="0.01" required />
+        <button type="submit" class="btn-primary full-width">Save Fee Changes</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Bill Preview Modal -->
+  <div id="billPreviewModal" class="modal hidden" onclick="if(event.target===this)closeBillModal()">
+    <div class="modal-card" style="max-width:720px;width:95%;">
+      <span class="close-btn" onclick="closeBillModal()">&times;</span>
+      <h3 id="billPreviewTitle" style="margin-bottom:10px;color:#1b365d;">Bill / Receipt Preview</h3>
+      <div id="billPreviewBody" style="max-height:70vh;overflow:auto;text-align:center;"></div>
+    </div>
+  </div>
+
+  
+  <div id="gpsPhotoModal" class="modal hidden" onclick="if(event.target===this)closeGpsPhotoModal()">
+    <div class="modal-card" style="max-width:520px;width:95%;">
+      <span class="close-btn" onclick="closeGpsPhotoModal()">&times;</span>
+      <h3 id="gpsPhotoModalTitle" style="margin-bottom:10px;color:#1b365d;">Attendance Photo &amp; GPS</h3>
+      <div id="gpsPhotoModalBody" style="text-align:center;"></div>
+    </div>
+  </div>
 
   <script src="config.js"></script>
   <script src="app.js"></script>
