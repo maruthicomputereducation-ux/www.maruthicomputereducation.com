@@ -1899,3 +1899,64 @@ populateCourseDropdown();
     }
   };
 })();
+async function loadFromSupabase() {
+  try {
+    if (!window.supabase || !window.MCEC_CONFIG) return;
+    const sb = window.__MCEC_SB__ || (window.__MCEC_SB__ = window.supabase.createClient(
+      window.MCEC_CONFIG.SUPABASE_URL,
+      window.MCEC_CONFIG.SUPABASE_ANON_KEY
+    ));
+
+    const { data: stuRows, error: stuErr } = await sb.from("students").select("*");
+    if (!stuErr && Array.isArray(stuRows) && stuRows.length > 0) {
+      const mapped = stuRows.map(r => r.data_json || {
+        regNo: r.reg_no,
+        name: r.name,
+        fatherName: r.father_name || "",
+        course: r.course || "",
+        phone: r.phone || "",
+        totalFee: Number(r.total_fee || 0),
+        paidFee: Number(r.paid_fee || 0),
+        examStatus: r.exam_status || "Not Appeared",
+        courseStatus: r.course_status || "Pursuing",
+        marksCardStatus: r.marks_card_status || "Not Issued"
+      });
+
+      if (typeof students !== "undefined" && Array.isArray(students)) {
+        students.length = 0;
+        students.push(...mapped);
+      }
+
+      // LocalStorage ಕೀ ಹೊಂದಾಣಿಕೆಗಾಗಿ ಇತ್ತೀಚಿನ Supabase ಡೇಟಾ ಅಪ್‌ಡೇಟ್
+      Object.keys(localStorage).forEach(k => {
+        if (/student/i.test(k)) {
+          try {
+            const parsed = JSON.parse(localStorage.getItem(k));
+            if (Array.isArray(parsed)) {
+              localStorage.setItem(k, JSON.stringify(mapped));
+            }
+          } catch (_) {}
+        }
+      });
+
+      if (typeof saveAll === "function") saveAll();
+      if (typeof renderDashboard === "function") renderDashboard();
+      if (typeof renderStudents === "function") renderStudents();
+    }
+
+    const { data: cmsRow, error: cmsErr } = await sb
+      .from("portal_settings")
+      .select("*")
+      .eq("key", "home_cms_v5")
+      .maybeSingle();
+    if (!cmsErr && cmsRow && cmsRow.value_json) {
+      localStorage.setItem("mcec_home_cms_v5", JSON.stringify(cmsRow.value_json));
+    }
+  } catch (e) {
+    console.error("loadFromSupabase error:", e);
+  }
+}
+
+window.addEventListener("load", () => {
+  setTimeout(loadFromSupabase, 500);
+});
