@@ -1960,3 +1960,16 @@ async function loadFromSupabase() {
 window.addEventListener("load", () => {
   setTimeout(loadFromSupabase, 500);
 });
+document.addEventListener("click", (e) => {
+  if (window.innerWidth > 768) return;
+  const navItem = e.target.closest(".sidebar a, .sidebar button, .nav-menu a, .nav-menu button, [class*='nav'] li");
+  if (!navItem) return;
+
+  setTimeout(() => {
+    document.querySelectorAll(".table-wrap, .table-responsive, table").forEach(el => {
+      el.scrollLeft = 0;
+    });
+    const main = document.querySelector(".main-content, .content, main");
+    if (main) main.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, 120);
+});
