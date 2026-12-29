@@ -232,14 +232,13 @@ async function handleLogin(e) {
 
   let creds = credentials;
   const cfg = window.MCEC_CONFIG || {};
-  if (cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY) {
+if (cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY) {
     try {
       const res = await fetch(
-        `${cfg.SUPABASE_URL}/rest/v1/app_settings?select=*&limit=1`,
+        `${cfg.SUPABASE_URL}/rest/v1/app_settings?select=admin_user,admin_pass&id=eq.main`,
         {
           headers: {
-            apikey: cfg.SUPABASE_ANON_KEY,
-            Authorization: `Bearer ${cfg.SUPABASE_ANON_KEY}`
+            apikey: cfg.SUPABASE_ANON_KEY
           }
         }
       );
@@ -250,8 +249,8 @@ async function handleLogin(e) {
           creds = {
             ...credentials,
             admin: {
-              username: row.admin_user || credentials.admin.username || "Maruthi",
-              password: row.admin_pass || ""
+              username: (row.admin_user || credentials.admin.username || "Maruthi").trim(),
+              password: (row.admin_pass || "").trim()
             }
           };
         }
