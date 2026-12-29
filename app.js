@@ -946,11 +946,17 @@ async function saveRoleCredentials() {
   credentials.studentDefaultPassword = newStudentPass;
   saveLocal();
 
-  const client = window.getPortalSupabaseClient ? window.getPortalSupabaseClient() : null;
-  if (!client) {
-    alert("Error: Supabase ಕನೆಕ್ಟ್ ಆಗಿಲ್ಲ!");
+  // config.js ನಿಂದ ನೇರವಾಗಿ URL ಮತ್ತು Key ತೆಗೆದುಕೊಂಡು ಕನೆಕ್ಟ್ ಆಗುವುದು
+  const cfg = window.MCEC_CONFIG || {};
+  const sbUrl = cfg.SUPABASE_URL;
+  const sbKey = cfg.SUPABASE_ANON_KEY;
+
+  if (!window.supabase || !sbUrl || !sbKey) {
+    alert("Error: config.js ಅಥವಾ Supabase ಲೈಬ್ರರಿ ಲೋಡ್ ಆಗಿಲ್ಲ!");
     return;
   }
+
+  const client = window.supabase.createClient(sbUrl, sbKey);
 
   const { data, error } = await client
     .from("app_settings")
@@ -975,6 +981,7 @@ async function saveRoleCredentials() {
 
   alert("ಈಗ ನಿಜವಾಗಿಯೂ Supabase ಸರ್ವರ್‌ನಲ್ಲಿ ಶಾಶ್ವತವಾಗಿ ಸೇವ್ ಆಗಿದೆ!");
 }
+
 
 
 function addOrUpdateBranchLogin() {
