@@ -1447,33 +1447,50 @@
       return null;
     };
 
-    async function verifyErpLogin(sb, role, username, password) {
+        async function verifyErpLogin(sb, role, username, password) {
       const client = sb || window.getPortalSupabaseClient();
-      let map = {};
+      const u = (username || "").trim();
+
       if (client) {
         try {
+          // 1. app_settings ಟೇಬಲ್‌ನಿಂದ Admin ಮತ್ತು Staff ಪಾಸ್‌ವರ್ಡ್ ತರುವುದು
+          if (role === "admin" || role === "staff" || role === "teacher") {
+            const { data: appData, error } = await client
+              .from("app_settings")
+              .select("*")
+              .eq("id", "main")
+              .single();
+
+            if (!error && appData) {
+              if (role === "admin") {
+                return u === appData.admin_user && password === appData.admin_pass;
+              }
+              if (role === "staff" || role === "teacher") {
+                return u === appData.staff_user && password === (appData.staff_pass || "staff123");
+              }
+            }
+          }
+
+          // 2. Branch ಮತ್ತು Student ಲಾಗಿನ್‌ಗಾಗಿ portal_settings ಚೆಕ್ ಮಾಡುವುದು
           const { data } = await client
             .from("portal_settings")
             .select("key, value_json")
             .in("key", ["auth_credentials_v1", "branch_logins_v1"]);
+          
+          let map = {};
           (data || []).forEach(r => { map[r.key] = r.value_json; });
-        } catch (_) {}
-      }
+          const creds = map.auth_credentials_v1 || {};
+          const branches = map.branch_logins_v1 || [];
 
-      const creds = map.auth_credentials_v1 || JSON.parse(localStorage.getItem("auth_credentials_v1") || "{}");
-      const branches = map.branch_logins_v1 || JSON.parse(localStorage.getItem("branch_logins_v1") || "[]");
-      const u = (username || "").trim();
-
-      if (role === "admin") return u === creds.adminUser && password === creds.adminPass;
-      if (role === "staff" || role === "teacher") return u === creds.staffUser && password === creds.staffPass;
-      if (role === "branch" || role === "subbranch") {
-        return branches.some(b => String(b.code).trim() === u && b.password === password);
-      }
-      if (role === "student") {
-        return Boolean(u) && password === String(creds.studentDefaultPass || "1234");
+          if (role === "branch" || role === "subbranch") {
+            return branches.some(b => String(b.code).trim() === u && b.password === password);
+          }
+          if (role === "student") {
+            return Boolean(u) && password === String(creds.studentDefaultPass || "1234");
+          }
+        } catch (err) {
+          console.error("Login Error:", err);
+        }
       }
       return false;
     }
-  </script>
-</body>
-</html>
