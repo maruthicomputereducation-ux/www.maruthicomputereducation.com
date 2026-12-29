@@ -1,4 +1,4 @@
-// Maruthi Computer Education Center - Full ERP v4
+// Maruthi Computer Education Center - Full ERP v4 (Fixed Role Visibility & Branch Dashboard Permanently Hidden)
 const AVATAR_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(
   `<svg xmlns='http://www.w3.org/2000/svg' width='90' height='110' viewBox='0 0 90 110'>
      <rect width='90' height='110' fill='#e2e8f0'/>
@@ -41,38 +41,52 @@ const DEFAULT_CREDENTIALS = {
 
 const TAB_LABELS = {
   overview: "Dashboard",
+  homeCms: "Home Page Editor (Live)",
   admission: "New Admission Form",
   students: "Students Register",
   attendance: "Attendance Register",
   marks: "Marks & Status Entry",
   courses: "Courses & Fees",
   fees: "Fees Status (Wise)",
+  expenses: "Expenses Entry",
   idcard: "ID Card (PDF/Print)",
   markscard: "Marks Card",
   certificate: "Certificate",
   examBuilder: "Online Exam Setup (Admin)",
   onlineExam: "Online Exam Login",
+  branchTeachers: "Branch Teachers",
   accessControl: "Logins, Logo & Show/Hide",
   settings: "Supabase / Cloud Sync"
 };
 
 const DEFAULT_VISIBILITY = {
   subbranch: {
-    overview: true, admission: true, students: true, attendance: true, marks: true,
-    courses: true, fees: true, idcard: true, markscard: true, certificate: true,
-    examBuilder: true, onlineExam: true, accessControl: false, settings: true
+    overview: false, homeCms: false, admission: true, students: true, attendance: true, marks: true,
+    courses: true, fees: true, expenses: false, idcard: true, markscard: true, certificate: true,
+    examBuilder: true, onlineExam: true, branchTeachers: true, accessControl: false, settings: true
   },
   staff: {
-    overview: true, admission: false, students: true, attendance: true, marks: true,
-    courses: false, fees: false, idcard: true, markscard: true, certificate: false,
-    examBuilder: false, onlineExam: true, accessControl: false, settings: false
+    overview: true, homeCms: false, admission: false, students: true, attendance: true, marks: true,
+    courses: false, fees: false, expenses: false, idcard: true, markscard: true, certificate: false,
+    examBuilder: false, onlineExam: true, branchTeachers: false, accessControl: false, settings: false
   },
   student: {
-    overview: true, admission: false, students: false, attendance: false, marks: false,
-    courses: false, fees: false, idcard: true, markscard: true, certificate: true,
-    examBuilder: false, onlineExam: true, accessControl: false, settings: false
+    overview: true, homeCms: false, admission: false, students: false, attendance: false, marks: false,
+    courses: false, fees: false, expenses: false, idcard: true, markscard: true, certificate: true,
+    examBuilder: false, onlineExam: true, branchTeachers: false, accessControl: false, settings: false
   }
 };
+
+function mergeVisibility(saved) {
+  const out = {
+    subbranch: Object.assign({}, DEFAULT_VISIBILITY.subbranch, (saved && saved.subbranch) || {}),
+    staff: Object.assign({}, DEFAULT_VISIBILITY.staff, (saved && saved.staff) || {}),
+    student: Object.assign({}, DEFAULT_VISIBILITY.student, (saved && saved.student) || {})
+  };
+  // Permanently hide Dashboard (overview) for Branch (SUBBRANCH)
+  out.subbranch.overview = false;
+  return out;
+}
 
 const DEFAULT_EXAM = {
   title: "Tally Prime & Office Objective Test",
@@ -88,10 +102,10 @@ const DEFAULT_EXAM = {
 
 let students = JSON.parse(localStorage.getItem("mcec_v4_students")) || JSON.parse(localStorage.getItem("mcec_v3_students")) || DEFAULT_STUDENTS;
 let attendance = JSON.parse(localStorage.getItem("mcec_v4_attendance")) || JSON.parse(localStorage.getItem("mcec_v3_attendance")) || {};
-let visibility = Object.assign({}, DEFAULT_VISIBILITY, JSON.parse(localStorage.getItem("mcec_v4_visibility")) || JSON.parse(localStorage.getItem("mcec_v3_visibility")) || {});
+let visibility = mergeVisibility(JSON.parse(localStorage.getItem("mcec_v4_visibility")) || JSON.parse(localStorage.getItem("mcec_v3_visibility")) || {});
 let examConfig = JSON.parse(localStorage.getItem("mcec_v4_exam")) || JSON.parse(localStorage.getItem("mcec_v3_exam")) || DEFAULT_EXAM;
 let examResults = JSON.parse(localStorage.getItem("mcec_v4_exam_results")) || JSON.parse(localStorage.getItem("mcec_v3_exam_results")) || [];
-let examLocks = JSON.parse(localStorage.getItem("mcec_v4_exam_locks")) || {}; // key: REGNO__YYYY-MM-DD -> { regNo, date, status: 'COMPLETED'|'OPEN', attempts, score, maxScore, updatedAt }
+let examLocks = JSON.parse(localStorage.getItem("mcec_v4_exam_locks")) || {};
 let credentials = JSON.parse(localStorage.getItem("mcec_v4_credentials")) || DEFAULT_CREDENTIALS;
 let customLogo = localStorage.getItem("mcec_v4_logo") || localStorage.getItem("mcec_v3_logo") || (window.MCEC_CONFIG && window.MCEC_CONFIG.DEFAULT_LOGO_DATA_URI) || "assets/logo.jpg";
 
@@ -121,6 +135,7 @@ function applyLogoEverywhere() {
 applyLogoEverywhere();
 
 function saveLocal() {
+  visibility.subbranch.overview = false;
   localStorage.setItem("mcec_v4_students", JSON.stringify(students));
   localStorage.setItem("mcec_v4_attendance", JSON.stringify(attendance));
   localStorage.setItem("mcec_v4_visibility", JSON.stringify(visibility));
@@ -187,6 +202,20 @@ function verifyCertificateOnline() {
 function openLoginModal() { document.getElementById("loginModal").classList.remove("hidden"); }
 function closeLoginModal() { document.getElementById("loginModal").classList.add("hidden"); }
 
+function getFirstAllowedTabForCurrentUser() {
+  if (!currentUser) return "overview";
+  if (currentUser.role === "admin") return "overview";
+  const btns = Array.from(document.querySelectorAll(".side-btn"));
+  for (const btn of btns) {
+    const tab = btn.dataset.tab;
+    if (currentUser.role === "subbranch" && tab === "overview") continue;
+    if (visibility[currentUser.role] && visibility[currentUser.role][tab]) {
+      return tab;
+    }
+  }
+  return currentUser.role === "subbranch" ? "admission" : "onlineExam";
+}
+
 function handleLogin(e) {
   e.preventDefault();
   const role = document.getElementById("loginRole").value;
@@ -198,7 +227,7 @@ function handleLogin(e) {
   } else if (role === "subbranch") {
     const br = (credentials.branches || []).find(b => b.code.toLowerCase() === user.toLowerCase() && b.password === pass);
     if (!br) return alert("Invalid Branch ID or Password!");
-    currentUser = { role: "subbranch", name: `Branch (${br.name || br.code})` };
+    currentUser = { role: "subbranch", name: `Branch (${br.name || br.code})`, branchCode: br.code };
   } else if (role === "staff" && user.toLowerCase() === (credentials.staff.username || "staff").toLowerCase() && pass === credentials.staff.password) {
     currentUser = { role: "staff", name: "Teacher / Trainer" };
   } else if (role === "student") {
@@ -217,6 +246,7 @@ function handleLogin(e) {
   document.getElementById("erpDashboard").classList.remove("hidden");
   document.getElementById("userBadge").textContent = `${currentUser.name} (${currentUser.role.toUpperCase()})`;
 
+  visibility.subbranch.overview = false;
   applyRoleSidebarVisibility();
   document.getElementById("attDate").valueAsDate = new Date();
   document.getElementById("admDate").valueAsDate = new Date();
@@ -227,16 +257,20 @@ function handleLogin(e) {
   loadCredentialsForm();
   renderVisibilityMatrix();
   renderAll();
-  showTab("overview", document.querySelector(".side-btn[data-tab=overview]"));
+  const initialTab = getFirstAllowedTabForCurrentUser();
+  showTab(initialTab, document.querySelector(`.side-btn[data-tab=${initialTab}]`));
 }
 
 function applyRoleSidebarVisibility() {
+  if (!currentUser) return;
   document.querySelectorAll(".side-btn").forEach(btn => {
     const tab = btn.dataset.tab;
     if (currentUser.role === "admin") {
       btn.classList.remove("hidden");
+    } else if (currentUser.role === "subbranch" && tab === "overview") {
+      btn.classList.add("hidden");
     } else {
-      const allowed = (visibility[currentUser.role] && visibility[currentUser.role][tab]) || false;
+      const allowed = Boolean(visibility[currentUser.role] && visibility[currentUser.role][tab]);
       btn.classList.toggle("hidden", !allowed);
     }
   });
@@ -252,8 +286,13 @@ function logout() {
 }
 
 function showTab(tabId, btn) {
+  if (currentUser && currentUser.role === "subbranch" && tabId === "overview") {
+    tabId = getFirstAllowedTabForCurrentUser();
+    btn = document.querySelector(`.side-btn[data-tab=${tabId}]`);
+  }
   document.querySelectorAll(".tab-pane").forEach(t => t.classList.add("hidden"));
-  document.getElementById("tab-" + tabId).classList.remove("hidden");
+  const target = document.getElementById("tab-" + tabId);
+  if (target) target.classList.remove("hidden");
   document.querySelectorAll(".side-btn").forEach(b => b.classList.remove("active"));
   if (btn) btn.classList.add("active");
 }
@@ -730,7 +769,7 @@ function lockStudentExam(key) {
   renderExamLocksTable();
 }
 
-// ---------- Online Exam Runner (Home + ERP, One-Time Lock, Auto Time-Out) ----------
+// ---------- Online Exam Runner ----------
 function startOnlineExam(scope) {
   const isHome = scope === "home";
   const reg = (document.getElementById(isHome ? "homeExRegInput" : "exRegInput").value || "").trim().toLowerCase();
@@ -942,7 +981,7 @@ function saveStudentCustomPass() {
   alert(`Password updated for ${st.regNo} (${st.name}).`);
 }
 
-// ---------- Admin Logo & Show/Hide Controls ----------
+// ---------- Admin Logo & Show/Hide Controls (FIXED) ----------
 async function uploadAdminLogo() {
   const dataUrl = await fileToDataUrl(document.getElementById("adminLogoInput"));
   if (!dataUrl) return alert("Please select a logo image first.");
@@ -961,21 +1000,36 @@ function resetDefaultLogo() {
 
 function renderVisibilityMatrix() {
   const tbody = document.getElementById("visibilityMatrixBody");
-  tbody.innerHTML = Object.entries(TAB_LABELS).map(([tab, label]) => `
+  if (!tbody) return;
+  visibility = mergeVisibility(visibility);
+  tbody.innerHTML = Object.entries(TAB_LABELS).map(([tab, label]) => {
+    const isLockedBranchDash = (tab === "overview");
+    return `
     <tr>
-      <td><b>${label}</b></td>
-      <td><input type="checkbox" data-role="subbranch" data-tab="${tab}" ${visibility.subbranch[tab] ? "checked" : ""} /></td>
+      <td><b>${escapeHtml(label)}</b></td>
+      <td>
+        ${isLockedBranchDash
+          ? `<input type="checkbox" data-role="subbranch" data-tab="${tab}" disabled title="Permanently hidden for Branch" /> <small style="color:#dc2626;font-weight:700;">Hidden</small>`
+          : `<input type="checkbox" data-role="subbranch" data-tab="${tab}" ${visibility.subbranch[tab] ? "checked" : ""} />`}
+      </td>
       <td><input type="checkbox" data-role="staff" data-tab="${tab}" ${visibility.staff[tab] ? "checked" : ""} /></td>
       <td><input type="checkbox" data-role="student" data-tab="${tab}" ${visibility.student[tab] ? "checked" : ""} /></td>
-    </tr>
-  `).join("");
+    </tr>`;
+  }).join("");
 }
 
 function saveVisibilityMatrix() {
+  if (!visibility.subbranch) visibility.subbranch = {};
+  if (!visibility.staff) visibility.staff = {};
+  if (!visibility.student) visibility.student = {};
   document.querySelectorAll("#visibilityMatrixBody input[type=checkbox]").forEach(cb => {
+    if (!visibility[cb.dataset.role]) visibility[cb.dataset.role] = {};
     visibility[cb.dataset.role][cb.dataset.tab] = cb.checked;
   });
+  // Permanently enforce Branch Dashboard hidden
+  visibility.subbranch.overview = false;
   saveLocal();
+  applyRoleSidebarVisibility();
   alert("Show/Hide settings saved for Branch, Teacher/Staff & Student!");
 }
 
@@ -1003,23 +1057,14 @@ async function syncFromSupabase() {
   }
 }
 
-
-// ---------- v5 Live Home Page CMS (Images, Text, Videos - Immediate Update) ----------
+// ---------- v5 Live Home Page CMS ----------
 const DEFAULT_HOME_CMS = {
   heroTitle: "Maruthi Computer Education Center",
   heroSubtitle: "Computer Training • Tally Prime • DTP • Typing • Verified Certification",
   footerText: "© 2026 Maruthi Computer Education Center",
-  trainingImages: [
-    "assets/training-1.svg",
-    "assets/training-2.svg"
-  ],
-  brochureImages: [
-    "assets/brochure-1.svg",
-    "assets/brochure-2.svg"
-  ],
-  videos: [
-    { type: "poster", src: "assets/promo-video.svg" }
-  ]
+  trainingImages: ["assets/training-1.svg", "assets/training-2.svg"],
+  brochureImages: ["assets/brochure-1.svg", "assets/brochure-2.svg"],
+  videos: [{ type: "poster", src: "assets/promo-video.svg" }]
 };
 
 let homeCms = JSON.parse(localStorage.getItem("mcec_v5_home_cms")) || DEFAULT_HOME_CMS;
@@ -1194,22 +1239,13 @@ async function removeCmsVideo(idx) {
   await saveHomeCmsImmediate();
 }
 
-// Extend TAB_LABELS & DEFAULT_VISIBILITY for homeCms
-TAB_LABELS.homeCms = "Home Page Editor (Live)";
-DEFAULT_VISIBILITY.subbranch.homeCms = false;
-DEFAULT_VISIBILITY.staff.homeCms = false;
-DEFAULT_VISIBILITY.student.homeCms = false;
-
-// Patch handleLogin to also loadCmsEditorForm
 const _origHandleLogin = handleLogin;
 handleLogin = function(e) {
   _origHandleLogin(e);
   loadCmsEditorForm();
 };
 
-// Initial render
 renderHomeCms();
-
 
 // ---------- Integrated v10.5 Official A4 Certificate Sync ----------
 let certCustomPhoto = "";
@@ -1304,9 +1340,7 @@ function syncCertificateFromStudent() {
   updateCertificatePreview();
 }
 
-function resetCertificateOverride() {
-  syncCertificateFromStudent();
-}
+function resetCertificateOverride() { syncCertificateFromStudent(); }
 
 function updateCertificatePreview() {
   initCertWatermarkLines();
@@ -1367,10 +1401,7 @@ function printOfficialCertificate() {
 }
 
 const _origRenderCertificate = renderCertificate;
-renderCertificate = function() {
-  syncCertificateFromStudent();
-};
-
+renderCertificate = function() { syncCertificateFromStudent(); };
 
 // ---------- Integrated Official A4 Statement of Marks Card Sync ----------
 let mcCustomPhoto = "";
@@ -1576,9 +1607,7 @@ function syncMarksCardFromStudent() {
   updateMarksCardPreview();
 }
 
-function resetMarksCardOverride() {
-  syncMarksCardFromStudent();
-}
+function resetMarksCardOverride() { syncMarksCardFromStudent(); }
 
 function updateMarksCardPreview() {
   initMcWatermarkLines();
@@ -1662,12 +1691,9 @@ function printOfficialMarksCard() {
 }
 
 const _origRenderMarksCard = renderMarksCard;
-renderMarksCard = function() {
-  syncMarksCardFromStudent();
-};
+renderMarksCard = function() { syncMarksCardFromStudent(); };
 
-
-// ---------- Courses & Course Fees Management (Add / Update / Delete) ----------
+// ---------- Courses & Course Fees Management ----------
 const DEFAULT_COURSES = [
   { id: 1, name: "Basic Computer & MS Office", duration: "3 Months", fee: 3500 },
   { id: 2, name: "Tally Prime with GST", duration: "3 Months", fee: 5000 },
@@ -1679,10 +1705,7 @@ const DEFAULT_COURSES = [
 ];
 
 let courses = JSON.parse(localStorage.getItem("mcec_v4_courses")) || DEFAULT_COURSES;
-
-function saveCourses() {
-  localStorage.setItem("mcec_v4_courses", JSON.stringify(courses));
-}
+function saveCourses() { localStorage.setItem("mcec_v4_courses", JSON.stringify(courses)); }
 
 function populateCourseDropdown() {
   const sel = document.getElementById("admCourse");
@@ -1691,9 +1714,7 @@ function populateCourseDropdown() {
   sel.innerHTML = courses.map(c =>
     `<option value="${escapeHtml(c.name)}" data-fee="${Number(c.fee || 0)}">${escapeHtml(c.name)}${c.fee ? ` (₹${Number(c.fee).toLocaleString("en-IN")})` : ""}</option>`
   ).join("");
-  if (currentVal && courses.some(c => c.name === currentVal)) {
-    sel.value = currentVal;
-  }
+  if (currentVal && courses.some(c => c.name === currentVal)) sel.value = currentVal;
   autoFillCourseFee();
 }
 
@@ -1702,9 +1723,7 @@ function autoFillCourseFee() {
   const feeInput = document.getElementById("admFee");
   if (!sel || !feeInput) return;
   const found = courses.find(c => c.name === sel.value);
-  if (found && found.fee > 0) {
-    feeInput.value = found.fee;
-  }
+  if (found && found.fee > 0) feeInput.value = found.fee;
 }
 
 function renderCourses() {
@@ -1739,9 +1758,7 @@ function addCourse(e) {
   const duration = document.getElementById("newCourseDuration").value.trim() || "-";
   const fee = Number(document.getElementById("newCourseFee").value || 0);
   if (!name) return alert("Please enter a course name.");
-  if (courses.some(c => c.name.toLowerCase() === name.toLowerCase())) {
-    return alert("This course already exists!");
-  }
+  if (courses.some(c => c.name.toLowerCase() === name.toLowerCase())) return alert("This course already exists!");
   courses.push({ id: Date.now(), name, duration, fee });
   saveCourses();
   e.target.reset();
@@ -1780,25 +1797,667 @@ function deleteCourse(id) {
   renderCourses();
 }
 
-// Hook into renderAll so courses & dropdown stay in sync
 const _origRenderAll = renderAll;
-renderAll = function() {
-  _origRenderAll();
-  renderCourses();
-};
-
-// Initial course dropdown load
+renderAll = function() { _origRenderAll(); renderCourses(); };
 populateCourseDropdown();
+
 document.addEventListener("click", (e) => {
   if (window.innerWidth > 768) return;
   const navItem = e.target.closest(".sidebar a, .sidebar button, .nav-menu a, .nav-menu button, [class*='nav'] li");
   if (!navItem) return;
-
   setTimeout(() => {
-    document.querySelectorAll(".table-wrap, .table-responsive, table").forEach(el => {
-      el.scrollLeft = 0;
-    });
+    document.querySelectorAll(".table-wrap, .table-responsive, table").forEach(el => { el.scrollLeft = 0; });
     const main = document.querySelector(".main-content, .content, main");
     if (main) main.scrollIntoView({ behavior: "smooth", block: "start" });
   }, 120);
 });
+
+// ---------- Branch -> Admin Fees Remittance ----------
+let feeRemittances = JSON.parse(localStorage.getItem("mcec_v5_fee_remittances")) || [];
+function saveRemittancesLocal() { localStorage.setItem("mcec_v5_fee_remittances", JSON.stringify(feeRemittances)); }
+
+function populateRemitStudentSelect() {
+  const sel = document.getElementById("remitStudentSelect");
+  if (!sel) return;
+  sel.innerHTML = students.map(s =>
+    `<option value="${escapeHtml(s.regNo)}">${escapeHtml(s.regNo)} - ${escapeHtml(s.name)} (Bal: ₹${Math.max(0, Number(s.totalFee||0) - Number(s.paidFee||0))})</option>`
+  ).join("");
+  const dt = document.getElementById("remitDate");
+  if (dt && !dt.value) dt.value = new Date().toISOString().slice(0, 10);
+}
+
+function onRemitStudentChange() {
+  const reg = (document.getElementById("remitStudentSelect") || {}).value;
+  const s = students.find(x => x.regNo === reg);
+  const amtEl = document.getElementById("remitAmount");
+  if (s && amtEl && !amtEl.value) {
+    const bal = Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0));
+    if (bal > 0) amtEl.value = bal;
+  }
+}
+
+async function submitBranchFeeRemittance(e) {
+  e.preventDefault();
+  if (!currentUser) return alert("Please login first.");
+  const regNo = document.getElementById("remitStudentSelect").value;
+  const st = students.find(x => x.regNo === regNo);
+  const amount = Number(document.getElementById("remitAmount").value || 0);
+  const billNo = document.getElementById("remitBillNo").value.trim();
+  const date = document.getElementById("remitDate").value || new Date().toISOString().slice(0, 10);
+  const remarks = document.getElementById("remitRemarks").value.trim();
+  const fileInput = document.getElementById("remitBillFile");
+  const file = fileInput.files && fileInput.files[0];
+
+  if (!st || amount <= 0 || !billNo || !file) return alert("Please select student, amount, bill no, and upload bill file.");
+
+  const billDataUrl = await fileToDataUrl(fileInput);
+  const branchName = currentUser.role === "subbranch" ? currentUser.name : (st.branch || "Branch");
+
+  const entry = {
+    id: "REM_" + Date.now(), date, branch: branchName,
+    branchCode: currentUser.role === "subbranch" ? currentUser.name : (st.branch || "SUB01"),
+    regNo: st.regNo, studentName: st.name, course: st.course, billNo, amount, remarks,
+    billFileName: file.name, billFileType: file.type || "application/octet-stream",
+    billDataUrl, status: "Sent to Admin", sentAt: new Date().toISOString(), receivedAt: ""
+  };
+
+  feeRemittances.unshift(entry);
+  saveRemittancesLocal();
+
+  if (supabaseClient) {
+    try {
+      await supabaseClient.from("portal_settings").upsert({
+        key: "fee_remittances_v5", value_json: feeRemittances, updated_at: new Date().toISOString()
+      });
+    } catch (_) {}
+  }
+
+  e.target.reset();
+  populateRemitStudentSelect();
+  renderFeeRemittances();
+  alert(`Bill ${billNo} (₹${amount}) sent to Admin Login!`);
+}
+
+function markRemittanceReceived(id) {
+  const item = feeRemittances.find(r => r.id === id);
+  if (!item) return;
+  item.status = "Admin Received";
+  item.receivedAt = new Date().toLocaleString("en-IN");
+  if (!item.feeCredited) {
+    const st = students.find(s => s.regNo === item.regNo);
+    if (st) {
+      st.paidFee = Number(st.paidFee || 0) + Number(item.amount || 0);
+      item.feeCredited = true;
+      saveLocal();
+    }
+  }
+  saveRemittancesLocal();
+  renderAll();
+  alert(`Marked Bill ${item.billNo} as Admin Received!`);
+}
+
+function openBillModal(id) {
+  const item = feeRemittances.find(r => r.id === id);
+  if (!item || !item.billDataUrl) return alert("Bill file not available.");
+  const modal = document.getElementById("billPreviewModal");
+  const title = document.getElementById("billPreviewTitle");
+  const body = document.getElementById("billPreviewBody");
+  title.textContent = `Bill No: ${item.billNo} — ${item.studentName} (${item.regNo})`;
+  if (item.billFileType.startsWith("image/") || item.billDataUrl.startsWith("data:image/")) {
+    body.innerHTML = `<img src="${item.billDataUrl}" style="max-width:100%;border:1px solid #cbd5e1;border-radius:6px;" />`;
+  } else {
+    body.innerHTML = `<iframe src="${item.billDataUrl}" style="width:100%;height:60vh;border:0;"></iframe>`;
+  }
+  modal.classList.remove("hidden");
+}
+
+function closeBillModal() {
+  const modal = document.getElementById("billPreviewModal");
+  if (modal) modal.classList.add("hidden");
+}
+
+function renderFeeRemittances() {
+  const role = currentUser ? currentUser.role : "";
+  const branchCard = document.getElementById("branchFeeRemitCard");
+  const branchHistCard = document.getElementById("branchFeeHistoryCard");
+  const adminCard = document.getElementById("adminFeeRemitCard");
+
+  if (branchCard) branchCard.classList.toggle("hidden", role !== "subbranch");
+  if (branchHistCard) branchHistCard.classList.toggle("hidden", role !== "subbranch");
+  if (adminCard) adminCard.classList.toggle("hidden", role !== "admin");
+
+  populateRemitStudentSelect();
+
+  const tbody = document.getElementById("feeRemittancesBody");
+  if (tbody) {
+    const stFilter = (document.getElementById("remitStatusFilter") || {}).value || "";
+    const q = ((document.getElementById("remitSearch") || {}).value || "").toLowerCase();
+    const rows = feeRemittances.filter(r => {
+      const mSt = !stFilter || r.status === stFilter;
+      const mQ = !q || String(r.billNo || "").toLowerCase().includes(q) || String(r.branch || "").toLowerCase().includes(q) || String(r.studentName || "").toLowerCase().includes(q) || String(r.regNo || "").toLowerCase().includes(q);
+      return mSt && mQ;
+    });
+    tbody.innerHTML = rows.length ? rows.map(r => {
+      const isRecv = r.status === "Admin Received";
+      const pillCls = isRecv ? "pill-green" : "pill-amber";
+      const billBtn = r.billDataUrl ? `<button class="btn-secondary btn-sm" onclick="openBillModal('${escapeHtml(r.id)}')">View Bill</button> <a class="btn-secondary btn-sm" href="${r.billDataUrl}" download="${escapeHtml(r.billNo || 'bill')}">DL</a>` : "-";
+      return `<tr>
+        <td>${escapeHtml(r.date)}</td><td><b>${escapeHtml(r.branch)}</b></td>
+        <td>${escapeHtml(r.studentName)}<br><small>${escapeHtml(r.regNo)}</small></td>
+        <td><b>${escapeHtml(r.billNo)}</b></td><td><b>₹${Number(r.amount || 0).toLocaleString("en-IN")}</b></td>
+        <td>${billBtn}</td><td><span class="pill ${pillCls}">${escapeHtml(r.status)}</span>${r.receivedAt ? `<br><small>${escapeHtml(r.receivedAt)}</small>` : ""}</td>
+        <td>${isRecv ? `<span class="pill pill-green">Received</span>` : `<button class="btn-primary btn-sm" onclick="markRemittanceReceived('${escapeHtml(r.id)}')">Mark Admin Received</button>`}</td>
+      </tr>`;
+    }).join("") : `<tr><td colspan="8" style="text-align:center;color:#64748b;">No fee remittances from branch offices yet.</td></tr>`;
+  }
+
+  const bBody = document.getElementById("branchFeeHistoryBody");
+  if (bBody) {
+    const myRows = feeRemittances.filter(r => !currentUser || r.branch === currentUser.name);
+    bBody.innerHTML = myRows.length ? myRows.map(r => {
+      const isRecv = r.status === "Admin Received";
+      const billBtn = r.billDataUrl ? `<button class="btn-secondary btn-sm" onclick="openBillModal('${escapeHtml(r.id)}')">View Bill</button>` : "-";
+      return `<tr>
+        <td>${escapeHtml(r.date)}</td><td>${escapeHtml(r.studentName)} (${escapeHtml(r.regNo)})</td>
+        <td><b>${escapeHtml(r.billNo)}</b></td><td><b>₹${Number(r.amount || 0).toLocaleString("en-IN")}</b></td>
+        <td>${billBtn}</td><td><span class="pill ${isRecv ? "pill-green" : "pill-amber"}">${escapeHtml(r.status)}</span></td>
+        <td>${escapeHtml(r.receivedAt || "-")}</td>
+      </tr>`;
+    }).join("") : `<tr><td colspan="7" style="text-align:center;color:#64748b;">No remittances sent yet.</td></tr>`;
+  }
+}
+
+const _origRenderFees = renderFees;
+renderFees = function() { _origRenderFees(); renderFeeRemittances(); };
+
+// ---------- Admin Expenses Entry, Edit, Delete & Dashboard ----------
+let expenses = JSON.parse(localStorage.getItem("mcec_v5_expenses")) || [
+  { id: "EXP_1", date: "2026-12-01", voucher: "EXP-001", category: "Rent", title: "Center Building Rent", branch: "Main", mode: "Bank Transfer", amount: 4500 },
+  { id: "EXP_2", date: "2026-12-05", voucher: "EXP-002", category: "Electricity", title: "BESCOM Electricity Bill", branch: "Main", mode: "UPI", amount: 950 }
+];
+function saveExpensesLocal() { localStorage.setItem("mcec_v5_expenses", JSON.stringify(expenses)); }
+
+function getFinanceTotals() {
+  const totalIncome = students.reduce((s, x) => s + Number(x.paidFee || 0), 0);
+  const totalFees = students.reduce((s, x) => s + Number(x.totalFee || 0), 0);
+  const pendingFees = Math.max(0, totalFees - totalIncome);
+  const totalExpenses = expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+  const netBalance = totalIncome - totalExpenses;
+  return { totalIncome, totalFees, pendingFees, totalExpenses, netBalance };
+}
+
+function renderDashboardFinance() {
+  const { totalIncome, pendingFees, totalExpenses, netBalance } = getFinanceTotals();
+  const fmt = n => "₹" + Number(n || 0).toLocaleString("en-IN");
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt("statTotalIncome", fmt(totalIncome));
+  setTxt("statTotalExpenses", fmt(totalExpenses));
+  setTxt("statNetBalance", fmt(netBalance));
+  setTxt("dashIncomeVal", fmt(totalIncome));
+  setTxt("dashExpenseVal", fmt(totalExpenses));
+  setTxt("dashNetVal", fmt(netBalance));
+  setTxt("dashPendingVal", fmt(pendingFees));
+  setTxt("expTabIncome", fmt(totalIncome));
+  setTxt("expTabTotal", fmt(totalExpenses));
+  setTxt("expTabBalance", fmt(netBalance));
+
+  const catFilter = (document.getElementById("dashExpCatFilter") || {}).value || "";
+  const tbody = document.getElementById("dashExpenseSummaryBody");
+  if (!tbody) return;
+  const grouped = {};
+  expenses.filter(e => !catFilter || e.category === catFilter).forEach(e => {
+    const k = e.category || "Other";
+    if (!grouped[k]) grouped[k] = { count: 0, sum: 0 };
+    grouped[k].count += 1;
+    grouped[k].sum += Number(e.amount || 0);
+  });
+  const rows = Object.entries(grouped);
+  tbody.innerHTML = rows.length ? rows.map(([cat, info]) => `
+    <tr><td><b>${escapeHtml(cat)}</b></td><td>${info.count}</td><td><b>${fmt(info.sum)}</b></td></tr>
+  `).join("") : `<tr><td colspan="3" style="text-align:center;color:#64748b;">No expense entries for selected filter.</td></tr>`;
+}
+
+function initExpenseFormDefaults() {
+  const dt = document.getElementById("expDate");
+  if (dt && !dt.value) dt.value = new Date().toISOString().slice(0, 10);
+  const card = document.getElementById("adminExpenseFormCard");
+  if (card && currentUser) card.classList.toggle("hidden", currentUser.role !== "admin");
+}
+
+async function saveExpenseEntry(e) {
+  e.preventDefault();
+  if (!currentUser || currentUser.role !== "admin") return alert("Only Admin can add or edit expenses.");
+  const editId = document.getElementById("expEditId").value;
+  const entry = {
+    id: editId || ("EXP_" + Date.now()),
+    date: document.getElementById("expDate").value || new Date().toISOString().slice(0, 10),
+    category: document.getElementById("expCategory").value,
+    title: document.getElementById("expTitle").value.trim(),
+    amount: Number(document.getElementById("expAmount").value || 0),
+    mode: document.getElementById("expMode").value,
+    voucher: document.getElementById("expVoucher").value.trim() || "-",
+    branch: document.getElementById("expBranch").value.trim() || "Main"
+  };
+  if (!entry.title || entry.amount <= 0) return alert("Enter valid expense title and amount.");
+  if (editId) {
+    const idx = expenses.findIndex(x => x.id === editId);
+    if (idx >= 0) expenses[idx] = entry;
+  } else expenses.unshift(entry);
+  saveExpensesLocal();
+  if (supabaseClient) {
+    try { await supabaseClient.from("portal_settings").upsert({ key: "expenses_v5", value_json: expenses, updated_at: new Date().toISOString() }); } catch (_) {}
+  }
+  cancelExpenseEdit();
+  renderAll();
+  alert(editId ? "Expense updated!" : "Expense created!");
+}
+
+function editExpenseEntry(id) {
+  if (!currentUser || currentUser.role !== "admin") return alert("Only Admin can edit expenses.");
+  const item = expenses.find(x => x.id === id);
+  if (!item) return;
+  document.getElementById("expEditId").value = item.id;
+  document.getElementById("expDate").value = item.date || "";
+  document.getElementById("expCategory").value = item.category || "Other";
+  document.getElementById("expTitle").value = item.title || "";
+  document.getElementById("expAmount").value = item.amount || 0;
+  document.getElementById("expMode").value = item.mode || "Cash";
+  document.getElementById("expVoucher").value = item.voucher || "";
+  document.getElementById("expBranch").value = item.branch || "Main";
+  document.getElementById("expenseFormTitle").textContent = "Edit Expense Entry";
+  document.getElementById("expSubmitBtn").textContent = "Update Expense";
+  document.getElementById("expCancelEditBtn").classList.remove("hidden");
+  document.getElementById("adminExpenseFormCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function cancelExpenseEdit() {
+  const form = document.getElementById("expenseForm");
+  if (form) form.reset();
+  document.getElementById("expEditId").value = "";
+  document.getElementById("expenseFormTitle").textContent = "Create New Expense Entry";
+  document.getElementById("expSubmitBtn").textContent = "+ Create Expense";
+  document.getElementById("expCancelEditBtn").classList.add("hidden");
+  const dt = document.getElementById("expDate");
+  if (dt) dt.value = new Date().toISOString().slice(0, 10);
+}
+
+function deleteExpenseEntry(id) {
+  if (!currentUser || currentUser.role !== "admin") return alert("Only Admin can delete expenses.");
+  if (!confirm("Delete this expense entry?")) return;
+  expenses = expenses.filter(x => x.id !== id);
+  saveExpensesLocal();
+  renderAll();
+}
+
+function renderExpenses() {
+  initExpenseFormDefaults();
+  const tbody = document.getElementById("expensesTableBody");
+  if (!tbody) return;
+  const q = ((document.getElementById("expSearch") || {}).value || "").toLowerCase();
+  const cat = ((document.getElementById("expFilterCat") || {}).value || "");
+  const isAdmin = currentUser && currentUser.role === "admin";
+  const rows = expenses.filter(e => {
+    const mCat = !cat || e.category === cat;
+    const mQ = !q || String(e.title || "").toLowerCase().includes(q) || String(e.voucher || "").toLowerCase().includes(q) || String(e.branch || "").toLowerCase().includes(q);
+    return mCat && mQ;
+  });
+  tbody.innerHTML = rows.length ? rows.map(e => `
+    <tr>
+      <td>${escapeHtml(e.date)}</td><td>${escapeHtml(e.voucher || "-")}</td>
+      <td><span class="pill pill-amber">${escapeHtml(e.category)}</span></td>
+      <td><b>${escapeHtml(e.title)}</b></td><td>${escapeHtml(e.branch || "Main")}</td>
+      <td>${escapeHtml(e.mode || "Cash")}</td><td><b>₹${Number(e.amount || 0).toLocaleString("en-IN")}</b></td>
+      <td>${isAdmin ? `<button class="btn-secondary btn-sm" onclick="editExpenseEntry('${escapeHtml(e.id)}')">Edit</button> <button class="btn-danger btn-sm" onclick="deleteExpenseEntry('${escapeHtml(e.id)}')">Del</button>` : `<span class="hint">View Only</span>`}</td>
+    </tr>
+  `).join("") : `<tr><td colspan="8" style="text-align:center;color:#64748b;">No expenses recorded yet.</td></tr>`;
+}
+
+renderFees = function() {
+  const q = (document.getElementById("feeSearch").value || "").toLowerCase();
+  const tbody = document.getElementById("feeTableBody");
+  const isAdmin = currentUser && currentUser.role === "admin";
+  if (tbody) {
+    tbody.innerHTML = "";
+    students.filter(s => !q || s.name.toLowerCase().includes(q) || s.regNo.toLowerCase().includes(q))
+      .forEach(s => {
+        const totalFee = Number(s.totalFee || 0);
+        const paidFee = Number(s.paidFee || 0);
+        const bal = totalFee - paidFee;
+        const st = bal <= 0 ? "Paid" : (paidFee > 0 ? "Partial" : "Pending");
+        const cls = bal <= 0 ? "pill-green" : (paidFee > 0 ? "pill-amber" : "pill-red");
+        const adminBtns = isAdmin ? `<button class="btn-secondary btn-sm" onclick="openEditFeeModal('${escapeHtml(s.regNo)}')">Edit</button> <button class="btn-danger btn-sm" onclick="deleteFeeEntry('${escapeHtml(s.regNo)}')">Del</button>` : "";
+        tbody.innerHTML += `<tr>
+          <td>${escapeHtml(s.regNo)}</td><td>${escapeHtml(s.name)}</td><td>${escapeHtml(s.course)}</td>
+          <td>₹${totalFee.toLocaleString("en-IN")}</td><td>₹${paidFee.toLocaleString("en-IN")}</td><td>₹${bal.toLocaleString("en-IN")}</td>
+          <td><span class="pill ${cls}">${st}</span></td>
+          <td><button class="btn-primary btn-sm" onclick="payFee('${escapeHtml(s.regNo)}')">Pay</button> ${adminBtns}</td>
+        </tr>`;
+      });
+  }
+  renderFeeRemittances();
+};
+
+function openEditFeeModal(regNo) {
+  if (!currentUser || currentUser.role !== "admin") return alert("Only Admin can edit fees.");
+  const s = students.find(x => x.regNo === regNo);
+  if (!s) return;
+  document.getElementById("editFeeRegNo").value = s.regNo;
+  document.getElementById("editFeeStudentLabel").value = `${s.regNo} - ${s.name}`;
+  document.getElementById("editFeeTotal").value = Number(s.totalFee || 0);
+  document.getElementById("editFeePaid").value = Number(s.paidFee || 0);
+  document.getElementById("editFeeModal").classList.remove("hidden");
+}
+
+function closeEditFeeModal() {
+  const m = document.getElementById("editFeeModal");
+  if (m) m.classList.add("hidden");
+}
+
+async function saveEditedFee(e) {
+  e.preventDefault();
+  if (!currentUser || currentUser.role !== "admin") return alert("Only Admin can edit fees.");
+  const regNo = document.getElementById("editFeeRegNo").value;
+  const s = students.find(x => x.regNo === regNo);
+  if (!s) return;
+  s.totalFee = Math.max(0, Number(document.getElementById("editFeeTotal").value || 0));
+  s.paidFee = Math.max(0, Number(document.getElementById("editFeePaid").value || 0));
+  saveLocal();
+  if (supabaseClient) {
+    try {
+      await supabaseClient.from("students").upsert({
+        reg_no: s.regNo, name: s.name, father_name: s.fatherName,
+        course: s.course, phone: s.phone, total_fee: s.totalFee,
+        paid_fee: s.paidFee, exam_status: s.examStatus,
+        course_status: s.courseStatus, marks_card_status: s.marksCardStatus,
+        data_json: s
+      });
+    } catch (_) {}
+  }
+  closeEditFeeModal();
+  renderAll();
+  alert(`Fees updated for ${s.name} (${s.regNo})!`);
+}
+
+function deleteFeeEntry(regNo) {
+  if (!currentUser || currentUser.role !== "admin") return alert("Only Admin can delete fee entries.");
+  const s = students.find(x => x.regNo === regNo);
+  if (!s) return;
+  if (!confirm(`Reset/Delete paid & total fee entry for ${s.name} (${regNo})?`)) return;
+  s.paidFee = 0;
+  s.totalFee = 0;
+  saveLocal();
+  renderAll();
+}
+
+const _origRenderAllFin = renderAll;
+renderAll = function() { _origRenderAllFin(); renderExpenses(); renderDashboardFinance(); };
+
+// v6 Branch Teachers + GPS Photo Attendance
+let branchTeachers = JSON.parse(localStorage.getItem("mcec_v6_branch_teachers")) || [
+  { id: "BT_DEFAULT_1", branchCode: "SUB01", name: "Branch Trainer 1", phone: "9876500001", subject: "Tally Prime & MS Office", username: "sub01_teacher", password: "123", active: true }
+];
+let gpsAttendanceLogs = JSON.parse(localStorage.getItem("mcec_v6_gps_attendance")) || [];
+let currentGpsCoords = null;
+let currentGpsPhotoDataUrl = "";
+let gpsCameraStream = null;
+
+function saveBranchTeachersLocal() { localStorage.setItem("mcec_v6_branch_teachers", JSON.stringify(branchTeachers)); }
+function saveGpsAttendanceLocal() { localStorage.setItem("mcec_v6_gps_attendance", JSON.stringify(gpsAttendanceLogs)); }
+function canManageBranchTeachers() { return !!currentUser && (currentUser.role === "admin" || currentUser.role === "subbranch"); }
+
+function populateBranchTeacherSelects() {
+  const branches = (typeof credentials !== "undefined" && credentials.branches) || [];
+  const sel = document.getElementById("btBranchCode");
+  const filterSel = document.getElementById("btFilterBranch");
+  if (sel) {
+    if (currentUser && currentUser.role === "subbranch") {
+      const bCode = currentUser.branchCode || "SUB01";
+      sel.innerHTML = `<option value="${escapeHtml(bCode)}">${escapeHtml(bCode)}</option>`;
+    } else {
+      sel.innerHTML = `<option value="Main">Main</option>` + branches.map(b => `<option value="${escapeHtml(b.code)}">${escapeHtml(b.code)} - ${escapeHtml(b.name || b.code)}</option>`).join("");
+    }
+  }
+  if (filterSel) {
+    if (currentUser && currentUser.role === "subbranch") {
+      const bCode = currentUser.branchCode || "SUB01";
+      filterSel.innerHTML = `<option value="${escapeHtml(bCode)}">${escapeHtml(bCode)}</option>`;
+    } else {
+      filterSel.innerHTML = `<option value="">All Branches</option><option value="Main">Main</option>` + branches.map(b => `<option value="${escapeHtml(b.code)}">${escapeHtml(b.code)}</option>`).join("");
+    }
+  }
+}
+
+async function saveBranchTeacher(e) {
+  e.preventDefault();
+  if (!canManageBranchTeachers()) return alert("Admin control required.");
+  const editId = document.getElementById("btEditId").value;
+  let branchCode = document.getElementById("btBranchCode").value.trim().toUpperCase();
+  if (currentUser.role === "subbranch") branchCode = (currentUser.branchCode || "SUB01").toUpperCase();
+  const entry = {
+    id: editId || ("BT_" + Date.now()), branchCode,
+    name: document.getElementById("btName").value.trim(),
+    phone: document.getElementById("btPhone").value.trim(),
+    subject: document.getElementById("btSubject").value.trim(),
+    username: document.getElementById("btUsername").value.trim(),
+    password: document.getElementById("btPassword").value.trim(),
+    active: document.getElementById("btActive").value === "true"
+  };
+  if (editId) {
+    const idx = branchTeachers.findIndex(t => t.id === editId);
+    if (idx >= 0) branchTeachers[idx] = entry;
+  } else branchTeachers.unshift(entry);
+  saveBranchTeachersLocal();
+  if (typeof supabaseClient !== "undefined" && supabaseClient) {
+    try { await supabaseClient.from("branch_teachers").upsert({ id: entry.id, branch_code: entry.branchCode, name: entry.name, phone: entry.phone, subject: entry.subject, username: entry.username, password: entry.password, active: entry.active }); } catch (_) {}
+  }
+  cancelBranchTeacherEdit();
+  renderBranchTeachers();
+  alert("Branch teacher saved!");
+}
+
+function editBranchTeacher(id) {
+  const t = branchTeachers.find(x => x.id === id);
+  if (!t) return;
+  document.getElementById("btEditId").value = t.id;
+  document.getElementById("btBranchCode").value = t.branchCode;
+  document.getElementById("btName").value = t.name;
+  document.getElementById("btPhone").value = t.phone || "";
+  document.getElementById("btSubject").value = t.subject || "";
+  document.getElementById("btUsername").value = t.username;
+  document.getElementById("btPassword").value = t.password;
+  document.getElementById("btActive").value = String(t.active !== false);
+  document.getElementById("btFormTitle").textContent = "Edit Branch Teacher";
+  document.getElementById("btSubmitBtn").textContent = "Update Branch Teacher";
+  document.getElementById("btCancelBtn").classList.remove("hidden");
+}
+
+function cancelBranchTeacherEdit() {
+  ["btEditId","btName","btPhone","btSubject","btUsername","btPassword"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
+  document.getElementById("btActive").value = "true";
+  document.getElementById("btFormTitle").textContent = "Add / Edit Branch Teacher";
+  document.getElementById("btSubmitBtn").textContent = "+ Add Branch Teacher";
+  document.getElementById("btCancelBtn").classList.add("hidden");
+}
+
+function toggleBranchTeacherStatus(id) {
+  const t = branchTeachers.find(x => x.id === id);
+  if (!t) return;
+  t.active = !(t.active !== false);
+  saveBranchTeachersLocal();
+  renderBranchTeachers();
+}
+
+function deleteBranchTeacher(id) {
+  if (!confirm("Delete this branch teacher?")) return;
+  branchTeachers = branchTeachers.filter(x => x.id !== id);
+  saveBranchTeachersLocal();
+  renderBranchTeachers();
+}
+
+function renderBranchTeachers() {
+  const tbody = document.getElementById("branchTeachersBody");
+  if (!tbody) return;
+  populateBranchTeacherSelects();
+  const isAdminCtrl = canManageBranchTeachers();
+  const formCard = document.getElementById("branchTeacherFormCard");
+  if (formCard) formCard.classList.toggle("hidden", !isAdminCtrl);
+  const filterBranch = (document.getElementById("btFilterBranch") || {}).value || "";
+  const q = ((document.getElementById("btSearch") || {}).value || "").toLowerCase();
+  let rows = branchTeachers.slice();
+  if (currentUser && currentUser.role === "subbranch") {
+    const myBranch = (currentUser.branchCode || "SUB01").toUpperCase();
+    rows = rows.filter(t => String(t.branchCode || "").toUpperCase() === myBranch);
+  } else if (filterBranch) {
+    rows = rows.filter(t => String(t.branchCode || "").toUpperCase() === filterBranch.toUpperCase());
+  }
+  if (q) rows = rows.filter(t => [t.name, t.username, t.branchCode, t.subject].some(v => String(v || "").toLowerCase().includes(q)));
+  tbody.innerHTML = rows.length ? rows.map(t => {
+    const active = t.active !== false;
+    return `<tr>
+      <td><b>${escapeHtml(t.branchCode)}</b></td><td><b>${escapeHtml(t.name)}</b></td><td>${escapeHtml(t.subject || "-")}</td>
+      <td>${escapeHtml(t.phone || "-")}</td><td><code>${escapeHtml(t.username)}</code></td><td><code>${escapeHtml(t.password)}</code></td>
+      <td><span class="pill ${active ? "pill-green" : "pill-red"}">${active ? "Active" : "Disabled"}</span></td>
+      <td>${isAdminCtrl ? `<button class="btn-secondary btn-sm" onclick="editBranchTeacher('${escapeHtml(t.id)}')">Edit</button> <button class="btn-secondary btn-sm" onclick="toggleBranchTeacherStatus('${escapeHtml(t.id)}')">${active ? "Disable" : "Enable"}</button> <button class="btn-danger btn-sm" onclick="deleteBranchTeacher('${escapeHtml(t.id)}')">Del</button>` : `<span class="hint">Admin Only</span>`}</td>
+    </tr>`;
+  }).join("") : `<tr><td colspan="8" style="text-align:center;color:#64748b;">No branch teachers added yet.</td></tr>`;
+}
+
+function initGpsAttendanceUI() {
+  const bInput = document.getElementById("gpsBranchCode");
+  if (bInput && currentUser) {
+    if (currentUser.role === "subbranch" || currentUser.role === "staff") {
+      bInput.value = currentUser.branchCode || "SUB01";
+      bInput.readOnly = currentUser.role === "subbranch";
+    } else if (!bInput.value) { bInput.value = "Main"; bInput.readOnly = false; }
+  }
+  renderGpsAttendanceLogs();
+}
+
+function updateGpsStatusLabel() {
+  const el = document.getElementById("gpsStatusText");
+  if (!el) return;
+  const g = currentGpsCoords ? `GPS: ${currentGpsCoords.lat.toFixed(5)}, ${currentGpsCoords.lng.toFixed(5)}` : "GPS: Not captured yet";
+  const p = currentGpsPhotoDataUrl ? "Photo: Captured ✓" : "Photo: Not captured yet";
+  el.textContent = `${g} • ${p}`;
+}
+
+function captureGpsLocation() {
+  if (!navigator.geolocation) return alert("Geolocation not supported.");
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      currentGpsCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+      const disp = document.getElementById("gpsCoordsDisplay");
+      if (disp) disp.value = `${currentGpsCoords.lat.toFixed(6)}, ${currentGpsCoords.lng.toFixed(6)}`;
+      updateGpsStatusLabel();
+    },
+    err => alert("GPS error: " + (err.message || "Allow location permission.")),
+    { enableHighAccuracy: true, timeout: 12000 }
+  );
+}
+
+async function openGpsCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return alert("Use file/camera upload button.");
+  try {
+    gpsCameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    const box = document.getElementById("gpsCameraBox");
+    const vid = document.getElementById("gpsVideoStream");
+    if (vid) vid.srcObject = gpsCameraStream;
+    if (box) box.classList.remove("hidden");
+  } catch (err) { alert("Camera error: " + (err.message || "Permission denied.")); }
+}
+
+function snapGpsCameraPhoto() {
+  const vid = document.getElementById("gpsVideoStream");
+  const canvas = document.getElementById("gpsPhotoCanvas");
+  if (!vid || !canvas) return;
+  canvas.width = vid.videoWidth || 480;
+  canvas.height = vid.videoHeight || 360;
+  canvas.getContext("2d").drawImage(vid, 0, 0, canvas.width, canvas.height);
+  currentGpsPhotoDataUrl = canvas.toDataURL("image/jpeg", 0.75);
+  const prev = document.getElementById("gpsPhotoPreview");
+  if (prev) { prev.src = currentGpsPhotoDataUrl; prev.classList.remove("hidden"); }
+  updateGpsStatusLabel();
+  closeGpsCamera();
+}
+
+function closeGpsCamera() {
+  if (gpsCameraStream) { gpsCameraStream.getTracks().forEach(t => t.stop()); gpsCameraStream = null; }
+  const box = document.getElementById("gpsCameraBox");
+  if (box) box.classList.add("hidden");
+}
+
+async function onGpsPhotoFileChange(input) {
+  const dataUrl = await fileToDataUrl(input);
+  if (!dataUrl) return;
+  currentGpsPhotoDataUrl = dataUrl;
+  const prev = document.getElementById("gpsPhotoPreview");
+  if (prev) { prev.src = currentGpsPhotoDataUrl; prev.classList.remove("hidden"); }
+  updateGpsStatusLabel();
+}
+
+async function submitGpsPhotoAttendance() {
+  if (!currentUser) return alert("Please login first.");
+  if (!currentGpsCoords) return alert("Capture GPS location first.");
+  if (!currentGpsPhotoDataUrl) return alert("Capture or upload a photo first.");
+  const date = (document.getElementById("attDate") && document.getElementById("attDate").value) || new Date().toISOString().slice(0, 10);
+  const branchCode = ((document.getElementById("gpsBranchCode") && document.getElementById("gpsBranchCode").value) || currentUser.branchCode || "SUB01").trim().toUpperCase();
+  const addressNote = ((document.getElementById("gpsAddressNote") && document.getElementById("gpsAddressNote").value) || "").trim();
+  const entry = {
+    id: "GPS_" + Date.now(), attDate: date, timeStr: new Date().toLocaleTimeString("en-IN"),
+    role: currentUser.role, userId: currentUser.teacherId || currentUser.role,
+    userName: currentUser.name, branchCode, status: "Present",
+    lat: currentGpsCoords.lat, lng: currentGpsCoords.lng,
+    accuracyM: Math.round(currentGpsCoords.accuracy || 0), addressNote,
+    photoDataUrl: currentGpsPhotoDataUrl
+  };
+  gpsAttendanceLogs.unshift(entry);
+  saveGpsAttendanceLocal();
+  if (typeof supabaseClient !== "undefined" && supabaseClient) {
+    try { await supabaseClient.from("gps_attendance_logs").upsert({ id: entry.id, att_date: entry.attDate, time_str: entry.timeStr, role: entry.role, user_id: entry.userId, user_name: entry.userName, branch_code: entry.branchCode, status: entry.status, lat: entry.lat, lng: entry.lng, accuracy_m: entry.accuracyM, address_note: entry.addressNote, photo_data_url: entry.photoDataUrl }); } catch (_) {}
+  }
+  currentGpsPhotoDataUrl = "";
+  const prev = document.getElementById("gpsPhotoPreview");
+  if (prev) { prev.src = ""; prev.classList.add("hidden"); }
+  updateGpsStatusLabel();
+  renderGpsAttendanceLogs();
+  alert("GPS + Photo Attendance recorded!");
+}
+
+function renderGpsAttendanceLogs() {
+  const tbody = document.getElementById("gpsAttendanceLogsBody");
+  if (!tbody) return;
+  let rows = gpsAttendanceLogs.slice();
+  if (currentUser && currentUser.role === "subbranch") {
+    const bCode = (currentUser.branchCode || "SUB01").toUpperCase();
+    rows = rows.filter(r => String(r.branchCode || "").toUpperCase() === bCode);
+  } else if (currentUser && currentUser.role === "staff" && currentUser.teacherId) {
+    rows = rows.filter(r => r.userId === currentUser.teacherId || r.userName === currentUser.name);
+  }
+  tbody.innerHTML = rows.length ? rows.map(r => `<tr>
+    <td><img src="${r.photoDataUrl || AVATAR_SVG}" class="thumb" onclick="openGpsPhotoModal('${escapeHtml(r.id)}')" style="cursor:pointer;" /></td>
+    <td>${escapeHtml(r.attDate)}<br><small>${escapeHtml(r.timeStr || "")}</small></td>
+    <td><b>${escapeHtml(r.branchCode)}</b></td>
+    <td>${escapeHtml(r.userName)}<br><small>${escapeHtml(String(r.role || "").toUpperCase())}</small></td>
+    <td><a href="https://www.google.com/maps?q=${r.lat},${r.lng}" target="_blank" rel="noopener">${Number(r.lat).toFixed(5)}, ${Number(r.lng).toFixed(5)}</a>${r.addressNote ? `<br><small>${escapeHtml(r.addressNote)}</small>` : ""}</td>
+    <td><span class="pill pill-green">${escapeHtml(r.status)}</span></td>
+    <td><button class="btn-secondary btn-sm" onclick="openGpsPhotoModal('${escapeHtml(r.id)}')">View</button></td>
+  </tr>`).join("") : `<tr><td colspan="7" style="text-align:center;color:#64748b;">No GPS + Photo attendance logs yet.</td></tr>`;
+}
+
+function openGpsPhotoModal(id) {
+  const r = gpsAttendanceLogs.find(x => x.id === id);
+  if (!r) return;
+  document.getElementById("gpsPhotoModalTitle").textContent = `${r.userName} (${r.branchCode}) — ${r.attDate}`;
+  document.getElementById("gpsPhotoModalBody").innerHTML = `
+    <img src="${r.photoDataUrl || AVATAR_SVG}" style="max-width:100%;max-height:360px;border-radius:8px;border:2px solid #1b365d;" />
+    <p style="margin-top:10px;font-size:13px;"><b>GPS:</b> ${Number(r.lat).toFixed(6)}, ${Number(r.lng).toFixed(6)} (±${r.accuracyM || 0}m)</p>
+    <a class="btn-primary btn-sm" style="margin-top:8px;" href="https://www.google.com/maps?q=${r.lat},${r.lng}" target="_blank" rel="noopener">Open in Google Maps</a>
+  `;
+  document.getElementById("gpsPhotoModal").classList.remove("hidden");
+}
+function closeGpsPhotoModal() { const m = document.getElementById("gpsPhotoModal"); if (m) m.classList.add("hidden"); }
+
+if (typeof renderAll === "function") {
+  const _origRenderAllV6 = renderAll;
+  renderAll = function() { _origRenderAllV6(); renderBranchTeachers(); initGpsAttendanceUI(); };
+}
