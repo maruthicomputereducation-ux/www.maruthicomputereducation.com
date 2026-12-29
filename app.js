@@ -2641,3 +2641,36 @@ if (typeof renderAll === "function") {
   const _origRenderAllV6 = renderAll;
   renderAll = function() { _origRenderAllV6(); renderBranchTeachers(); initGpsAttendanceUI(); };
 }
+// ಪೇಜ್ ಓಪನ್ ಆದ ತಕ್ಷಣ Supabase ನಿಂದ ಶಾಶ್ವತ ಪಾಸ್‌ವರ್ಡ್ ತರುವುದು
+(async function syncCredentialsFromSupabase() {
+  try {
+    const cfg = window.MCEC_CONFIG || {};
+    if (!window.supabase || !cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) return;
+    const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+    const { data, error } = await sb
+      .from("app_settings")
+      .select("*")
+      .eq("id", "main")
+      .single();
+
+    if (!error && data) {
+      if (data.admin_user) credentials.admin.username = data.admin_user;
+      if (data.admin_pass) credentials.admin.password = data.admin_pass;
+      if (data.staff_user) credentials.staff.username = data.staff_user;
+      if (data.staff_pass) credentials.staff.password = data.staff_pass;
+      saveLocal();
+
+      // ಇನ್‌ಪುಟ್ ಬಾಕ್ಸ್‌ಗಳಿಗೂ ಹೊಸ ಯೂಸರ್‌ನೇಮ್ ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ತುಂಬುವುದು
+      const aUser = document.getElementById("credAdminUser");
+      const aPass = document.getElementById("credAdminPass");
+      const sUser = document.getElementById("credStaffUser");
+      const sPass = document.getElementById("credStaffPass");
+      if (aUser) aUser.value = credentials.admin.username;
+      if (aPass) aPass.value = credentials.admin.password;
+      if (sUser) sUser.value = credentials.staff.username;
+      if (sPass) sPass.value = credentials.staff.password;
+    }
+  } catch (e) {
+    console.error("Credential sync error:", e);
+  }
+})();
