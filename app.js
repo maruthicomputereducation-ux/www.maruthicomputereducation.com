@@ -932,14 +932,39 @@ function loadCredentialsForm() {
   loadStudentPassInput();
 }
 
-function saveRoleCredentials() {
-  credentials.admin.username = document.getElementById("credAdminUser").value.trim() || "admin";
-  credentials.admin.password = document.getElementById("credAdminPass").value.trim() || "admin123";
-  credentials.staff.username = document.getElementById("credStaffUser").value.trim() || "staff";
-  credentials.staff.password = document.getElementById("credStaffPass").value.trim() || "staff123";
-  credentials.studentDefaultPassword = document.getElementById("credStudentPass").value.trim() || "1234";
+async function saveRoleCredentials() {
+  const newAdminUser = document.getElementById("credAdminUser").value.trim() || "admin";
+  const newAdminPass = document.getElementById("credAdminPass").value.trim() || "admin123";
+  const newStaffUser = document.getElementById("credStaffUser").value.trim() || "staff";
+  const newStaffPass = document.getElementById("credStaffPass").value.trim() || "staff123";
+  const newStudentPass = document.getElementById("credStudentPass").value.trim() || "1234";
+
+  credentials.admin.username = newAdminUser;
+  credentials.admin.password = newAdminPass;
+  credentials.staff.username = newStaffUser;
+  credentials.staff.password = newStaffPass;
+  credentials.studentDefaultPassword = newStudentPass;
   saveLocal();
-  alert("Admin, Teacher/Staff & Default Student credentials saved!");
+
+  const client = window.getPortalSupabaseClient ? window.getPortalSupabaseClient() : null;
+  if (client) {
+    const { error } = await client
+      .from("app_settings")
+      .update({
+        admin_user: newAdminUser,
+        admin_pass: newAdminPass,
+        staff_user: newStaffUser,
+        staff_pass: newStaffPass
+      })
+      .eq("id", "main");
+
+    if (error) {
+      alert("ಸರ್ವರ್‌ನಲ್ಲಿ ಸೇವ್ ಆಗಲಿಲ್ಲ (Error): " + error.message);
+      return;
+    }
+  }
+
+  alert("Admin, Teacher/Staff credentials Supabase ಸರ್ವರ್‌ನಲ್ಲಿ ಶಾಶ್ವತವಾಗಿ ಸೇವ್ ಆಗಿದೆ!");
 }
 
 function addOrUpdateBranchLogin() {
