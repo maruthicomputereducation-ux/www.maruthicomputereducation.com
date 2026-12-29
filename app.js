@@ -223,7 +223,6 @@ function getFirstAllowedTabForCurrentUser() {
   }
   return currentUser.role === "subbranch" ? "admission" : "onlineExam";
 }
-
 async function handleLogin(e) {
   e.preventDefault();
   const role = document.getElementById("loginRole").value;
