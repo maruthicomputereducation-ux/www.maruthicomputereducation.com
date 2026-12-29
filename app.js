@@ -269,18 +269,21 @@ function handleLogin(e) {
   showTab(initialTab, document.querySelector(`.side-btn[data-tab=${initialTab}]`));
 }
 
+function isTabAllowedForUser(role, tab) {
+  if (!role || !tab) return false;
+  if (role === "admin") return true;
+  if (role === "subbranch" && tab === "overview") return false;
+  const merged = mergeVisibility(visibility);
+  return Boolean(merged[role] && merged[role][tab]);
+}
+
 function applyRoleSidebarVisibility() {
   if (!currentUser) return;
+  visibility = mergeVisibility(visibility);
   document.querySelectorAll(".side-btn").forEach(btn => {
     const tab = btn.dataset.tab;
-    if (currentUser.role === "admin") {
-      btn.classList.remove("hidden");
-    } else if (currentUser.role === "subbranch" && tab === "overview") {
-      btn.classList.add("hidden");
-    } else {
-      const allowed = Boolean(visibility[currentUser.role] && visibility[currentUser.role][tab]);
-      btn.classList.toggle("hidden", !allowed);
-    }
+    const allowed = isTabAllowedForUser(currentUser.role, tab);
+    btn.classList.toggle("hidden", !allowed);
   });
 }
 
@@ -294,7 +297,7 @@ function logout() {
 }
 
 function showTab(tabId, btn) {
-  if (currentUser && currentUser.role === "subbranch" && tabId === "overview") {
+  if (currentUser && !isTabAllowedForUser(currentUser.role, tabId)) {
     tabId = getFirstAllowedTabForCurrentUser();
     btn = document.querySelector(`.side-btn[data-tab=${tabId}]`);
   }
@@ -302,6 +305,7 @@ function showTab(tabId, btn) {
   const target = document.getElementById("tab-" + tabId);
   if (target) target.classList.remove("hidden");
   document.querySelectorAll(".side-btn").forEach(b => b.classList.remove("active"));
+  if (!btn) btn = document.querySelector(`.side-btn[data-tab=${tabId}]`);
   if (btn) btn.classList.add("active");
 }
 
@@ -1081,10 +1085,19 @@ async function resetDefaultLogo() {
 
 // Fetch permanent logo on startup & after login
 fetchLogoFromSupabase();
+fetchVisibilityFromSupabase();
 const _origHandleLoginLogo = handleLogin;
 handleLogin = async function(e) {
   const res = _origHandleLoginLogo(e);
-  await fetchLogoFromSupabase();
+  await Promise.all([fetchLogoFromSupabase(), fetchVisibilityFromSupabase()]);
+  if (currentUser && currentUser.role !== "admin") {
+    applyRoleSidebarVisibility();
+    const active = getActiveTabId();
+    if (!isTabAllowedForUser(currentUser.role, active)) {
+      const fallback = getFirstAllowedTabForCurrentUser();
+      showTab(fallback, document.querySelector(`.side-btn[data-tab=${fallback}]`));
+    }
+  }
   return res;
 };
 
@@ -1108,7 +1121,7 @@ function renderVisibilityMatrix() {
   }).join("");
 }
 
-function saveVisibilityMatrix() {
+async function saveVisibilityMatrix() {
   if (!visibility.subbranch) visibility.subbranch = {};
   if (!visibility.staff) visibility.staff = {};
   if (!visibility.student) visibility.student = {};
@@ -1120,7 +1133,42 @@ function saveVisibilityMatrix() {
   visibility.subbranch.overview = false;
   saveLocal();
   applyRoleSidebarVisibility();
+  if (supabaseClient) {
+    try {
+      await supabaseClient.from("portal_settings").upsert({
+        key: "role_visibility_v4",
+        value_json: visibility,
+        updated_at: new Date().toISOString()
+      });
+    } catch (_) {}
+  }
+  if (currentUser && currentUser.role !== "admin" && !isTabAllowedForUser(currentUser.role, getActiveTabId())) {
+    const fallback = getFirstAllowedTabForCurrentUser();
+    showTab(fallback, document.querySelector(`.side-btn[data-tab=${fallback}]`));
+  }
   alert("Show/Hide settings saved for Branch, Teacher/Staff & Student!");
+}
+
+function getActiveTabId() {
+  const pane = Array.from(document.querySelectorAll(".tab-pane")).find(p => !p.classList.contains("hidden"));
+  return pane ? pane.id.replace(/^tab-/, "") : "overview";
+}
+
+async function fetchVisibilityFromSupabase() {
+  if (!supabaseClient) return;
+  try {
+    const { data, error } = await supabaseClient
+      .from("portal_settings")
+      .select("value_json")
+      .eq("key", "role_visibility_v4")
+      .single();
+    if (!error && data && data.value_json) {
+      visibility = mergeVisibility(data.value_json);
+      saveLocal();
+      applyRoleSidebarVisibility();
+      renderVisibilityMatrix();
+    }
+  } catch (_) {}
 }
 
 // ---------- Supabase Sync ----------
