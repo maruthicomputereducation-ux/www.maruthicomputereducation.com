@@ -123,9 +123,11 @@
         <input type="password" id="loginPass" placeholder="Password" required />
         <button type="submit" class="btn-primary full-width">Login</button>
       </form>
-      <p class="hint">
-        Default: <b>admin / admin123</b> | <b>SUB01 / sub123</b> | <b>staff / staff123</b> | <b>MC202601 / 1234</b>
-      </p>
+
+
+   
+<p class="hint">Use your assigned Admin, Branch, Teacher/Staff, or Student login.</p>
+
     </div>
   </div>
 
@@ -1431,5 +1433,47 @@
 
   <script src="config.js"></script>
   <script src="app.js"></script>
+
+
+<script>
+    window.getPortalSupabaseClient = function () {
+      if (typeof supabaseClient !== "undefined" && supabaseClient) return supabaseClient;
+      const cfg = window.MCEC_CONFIG || {};
+      const url = localStorage.getItem("mcec_sb_url") || cfg.SUPABASE_URL || "";
+      const key = localStorage.getItem("mcec_sb_key") || cfg.SUPABASE_ANON_KEY || "";
+      if (url && key && window.supabase) {
+        return window.supabase.createClient(url, key);
+      }
+      return null;
+    };
+
+    async function verifyErpLogin(sb, role, username, password) {
+      const client = sb || window.getPortalSupabaseClient();
+      let map = {};
+      if (client) {
+        try {
+          const { data } = await client
+            .from("portal_settings")
+            .select("key, value_json")
+            .in("key", ["auth_credentials_v1", "branch_logins_v1"]);
+          (data || []).forEach(r => { map[r.key] = r.value_json; });
+        } catch (_) {}
+      }
+
+      const creds = map.auth_credentials_v1 || JSON.parse(localStorage.getItem("auth_credentials_v1") || "{}");
+      const branches = map.branch_logins_v1 || JSON.parse(localStorage.getItem("branch_logins_v1") || "[]");
+      const u = (username || "").trim();
+
+      if (role === "admin") return u === creds.adminUser && password === creds.adminPass;
+      if (role === "staff" || role === "teacher") return u === creds.staffUser && password === creds.staffPass;
+      if (role === "branch" || role === "subbranch") {
+        return branches.some(b => String(b.code).trim() === u && b.password === password);
+      }
+      if (role === "student") {
+        return Boolean(u) && password === String(creds.studentDefaultPass || "1234");
+      }
+      return false;
+    }
+  </script>
 </body>
 </html>
