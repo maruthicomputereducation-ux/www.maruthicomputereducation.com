@@ -947,25 +947,35 @@ async function saveRoleCredentials() {
   saveLocal();
 
   const client = window.getPortalSupabaseClient ? window.getPortalSupabaseClient() : null;
-  if (client) {
-    const { error } = await client
-      .from("app_settings")
-      .update({
-        admin_user: newAdminUser,
-        admin_pass: newAdminPass,
-        staff_user: newStaffUser,
-        staff_pass: newStaffPass
-      })
-      .eq("id", "main");
-
-    if (error) {
-      alert("ಸರ್ವರ್‌ನಲ್ಲಿ ಸೇವ್ ಆಗಲಿಲ್ಲ (Error): " + error.message);
-      return;
-    }
+  if (!client) {
+    alert("Error: Supabase ಕನೆಕ್ಟ್ ಆಗಿಲ್ಲ!");
+    return;
   }
 
-  alert("Admin, Teacher/Staff credentials Supabase ಸರ್ವರ್‌ನಲ್ಲಿ ಶಾಶ್ವತವಾಗಿ ಸೇವ್ ಆಗಿದೆ!");
+  const { data, error } = await client
+    .from("app_settings")
+    .update({
+      admin_user: newAdminUser,
+      admin_pass: newAdminPass,
+      staff_user: newStaffUser,
+      staff_pass: newStaffPass
+    })
+    .eq("id", "main")
+    .select();
+
+  if (error) {
+    alert("Supabase Error: " + error.message);
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    alert("ಸೇವ್ ಆಗಲಿಲ್ಲ! Supabase ನಲ್ಲಿ app_settings ಟೇಬಲ್‌ನ RLS Policy ಅನುಮತಿ ಇಲ್ಲ.");
+    return;
+  }
+
+  alert("ಈಗ ನಿಜವಾಗಿಯೂ Supabase ಸರ್ವರ್‌ನಲ್ಲಿ ಶಾಶ್ವತವಾಗಿ ಸೇವ್ ಆಗಿದೆ!");
 }
+
 
 function addOrUpdateBranchLogin() {
   const code = document.getElementById("branchCodeInput").value.trim().toUpperCase();
