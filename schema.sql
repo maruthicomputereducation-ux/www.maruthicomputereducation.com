@@ -28,8 +28,37 @@ CREATE TABLE IF NOT EXISTS gps_attendance_logs (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS site_settings (
+  id TEXT PRIMARY KEY,
+  logo_url TEXT,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS portal_settings (
+  key TEXT PRIMARY KEY,
+  value_json JSONB,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 ALTER TABLE branch_teachers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE gps_attendance_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE site_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE portal_settings ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Allow anon access for branch_teachers" ON branch_teachers;
 CREATE POLICY "Allow anon access for branch_teachers" ON branch_teachers FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow anon access for gps_attendance_logs" ON gps_attendance_logs;
 CREATE POLICY "Allow anon access for gps_attendance_logs" ON gps_attendance_logs FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Public read site settings" ON site_settings;
+CREATE POLICY "Public read site settings" ON site_settings FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS "Admin upsert site settings" ON site_settings;
+CREATE POLICY "Admin upsert site settings" ON site_settings FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Public read portal settings" ON portal_settings;
+CREATE POLICY "Public read portal settings" ON portal_settings FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS "Admin upsert portal settings" ON portal_settings;
+CREATE POLICY "Admin upsert portal settings" ON portal_settings FOR ALL USING (true) WITH CHECK (true);

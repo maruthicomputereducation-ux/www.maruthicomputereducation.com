@@ -989,22 +989,104 @@ function saveStudentCustomPass() {
   alert(`Password updated for ${st.regNo} (${st.name}).`);
 }
 
-// ---------- Admin Logo & Show/Hide Controls (FIXED) ----------
-async function uploadAdminLogo() {
-  const dataUrl = await fileToDataUrl(document.getElementById("adminLogoInput"));
-  if (!dataUrl) return alert("Please select a logo image first.");
-  customLogo = dataUrl;
-  localStorage.setItem("mcec_v4_logo", customLogo);
-  applyLogoEverywhere();
-  alert("Logo uploaded and applied everywhere!");
+// ---------- Admin Logo & Show/Hide Controls (Permanent Supabase Storage + DB) ----------
+async function fetchLogoFromSupabase() {
+  if (!supabaseClient) return "";
+  try {
+    const { data, error } = await supabaseClient
+      .from("site_settings")
+      .select("logo_url")
+      .eq("id", "default")
+      .single();
+    if (!error && data && data.logo_url) {
+      customLogo = data.logo_url;
+      localStorage.setItem("mcec_v4_logo", customLogo);
+      applyLogoEverywhere();
+      return data.logo_url;
+    }
+  } catch (_) {}
+  return "";
 }
 
-function resetDefaultLogo() {
+async function uploadAdminLogo() {
+  const input = document.getElementById("adminLogoInput");
+  const file = input && input.files && input.files[0];
+  if (!file) return alert("Please select a logo image first.");
+
+  const dataUrl = await fileToDataUrl(input);
+  if (dataUrl) {
+    customLogo = dataUrl;
+    applyLogoEverywhere();
+  }
+
+  if (supabaseClient) {
+    try {
+      const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const filePath = `logos/center-logo.${ext}`;
+
+      const { error: uploadError } = await supabaseClient.storage
+        .from("branding")
+        .upload(filePath, file, { upsert: true });
+
+      if (uploadError) throw uploadError;
+
+      const { data: pubData } = supabaseClient.storage
+        .from("branding")
+        .getPublicUrl(filePath);
+
+      const permanentUrl = `${pubData.publicUrl}?v=${Date.now()}`;
+
+      const { error: dbError } = await supabaseClient
+        .from("site_settings")
+        .upsert({
+          id: "default",
+          logo_url: permanentUrl,
+          updated_at: new Date().toISOString()
+        });
+
+      if (dbError) throw dbError;
+
+      customLogo = permanentUrl;
+      localStorage.setItem("mcec_v4_logo", customLogo);
+      applyLogoEverywhere();
+      alert("Logo permanently saved to Supabase Storage & Database!");
+      return;
+    } catch (err) {
+      console.error("Supabase logo upload error:", err);
+      alert("Supabase upload warning: " + (err.message || err) + "\nSaved temporarily in browser.");
+    }
+  }
+
+  localStorage.setItem("mcec_v4_logo", customLogo);
+  alert("Logo applied in browser (configure Supabase for permanent sync).");
+}
+
+async function resetDefaultLogo() {
   customLogo = "assets/logo.jpg";
   localStorage.removeItem("mcec_v4_logo");
+  if (supabaseClient) {
+    try {
+      await supabaseClient
+        .from("site_settings")
+        .upsert({
+          id: "default",
+          logo_url: "assets/logo.jpg",
+          updated_at: new Date().toISOString()
+        });
+    } catch (_) {}
+  }
   applyLogoEverywhere();
   alert("Reset to default logo.");
 }
+
+// Fetch permanent logo on startup & after login
+fetchLogoFromSupabase();
+const _origHandleLoginLogo = handleLogin;
+handleLogin = async function(e) {
+  const res = _origHandleLoginLogo(e);
+  await fetchLogoFromSupabase();
+  return res;
+};
 
 function renderVisibilityMatrix() {
   const tbody = document.getElementById("visibilityMatrixBody");
