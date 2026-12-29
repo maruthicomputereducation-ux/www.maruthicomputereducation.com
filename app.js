@@ -31,11 +31,11 @@ const DEFAULT_STUDENTS = [
 ];
 
 const DEFAULT_CREDENTIALS = {
-  admin: { username: "admin", password: "admin123" },
-  staff: { username: "staff", password: "staff123" },
+  admin: { username: "Maruthi", password: "" },
+  staff: { username: "staff", password: "" },
   studentDefaultPassword: "1234",
   branches: [
-    { code: "SUB01", name: "Mariyammanahalli Sub Branch", password: "sub123" }
+    { code: "SUB01", name: "Mariyammanahalli Sub Branch", password: "" }
   ]
 };
 
