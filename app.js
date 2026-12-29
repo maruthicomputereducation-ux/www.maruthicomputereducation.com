@@ -224,30 +224,55 @@ function getFirstAllowedTabForCurrentUser() {
   return currentUser.role === "subbranch" ? "admission" : "onlineExam";
 }
 
-function handleLogin(e) {
+async function handleLogin(e) {
   e.preventDefault();
   const role = document.getElementById("loginRole").value;
   const user = document.getElementById("loginUser").value.trim();
   const pass = document.getElementById("loginPass").value.trim();
 
-  if (role === "admin" && user.toLowerCase() === (credentials.admin.username || "admin").toLowerCase() && pass === credentials.admin.password) {
-    currentUser = { role: "admin", name: "Admin (Head Office)" };
-  } else if (role === "subbranch") {
-    const br = (credentials.branches || []).find(b => b.code.toLowerCase() === user.toLowerCase() && b.password === pass);
-    if (!br) return alert("Invalid Branch ID or Password!");
-    currentUser = { role: "subbranch", name: `Branch (${br.name || br.code})`, branchCode: br.code };
-  } else if (role === "staff" && user.toLowerCase() === (credentials.staff.username || "staff").toLowerCase() && pass === credentials.staff.password) {
-    currentUser = { role: "staff", name: "Teacher / Trainer" };
-  } else if (role === "student") {
-    const st = students.find(s => s.regNo.toLowerCase() === user.toLowerCase());
-    const expectedPass = (st && st.customPassword) ? st.customPassword : (credentials.studentDefaultPassword || "1234");
-    if (!st || pass !== expectedPass) return alert("Invalid Student Reg No or Password!");
-    currentUser = { role: "student", name: st.name, regNo: st.regNo };
-  } else {
-    return alert("Invalid credentials!");
+  let creds = credentials;
+  const cfg = window.MCEC_CONFIG || {};
+  if (cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY) {
+    try {
+      const res = await fetch(
+        `${cfg.SUPABASE_URL}/rest/v1/app_settings?select=*&limit=1`,
+        {
+          headers: {
+            apikey: cfg.SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${cfg.SUPABASE_ANON_KEY}`
+          }
+        }
+      );
+      if (res.ok) {
+        const rows = await res.json();
+        const row = rows && rows[0];
+        if (row) {
+          creds = {
+            ...credentials,
+            admin: {
+              username: row.admin_user || credentials.admin.username || "Maruthi",
+              password: row.admin_pass || ""
+            }
+          };
+        }
+      }
+    } catch (err) {
+      console.error("app_settings fetch error:", err);
+    }
   }
 
-  closeLoginModal();
+  let currentUser = null;
+  if (role === "admin" && user.toLowerCase() === (creds.admin.username || "admin").toLowerCase() && pass === creds.admin.password) {
+    currentUser = { role: "admin", name: "Admin (Head Office)" };
+  } else if (role === "subbranch") {
+    const br = (creds.branches || []).find(b => b.code.toLowerCase() === user.toLowerCase() && b.password === pass);
+    if (br) currentUser = { role: "subbranch", code: br.code, name: br.name };
+  }
+
+  if (!currentUser) {
+    alert("Invalid credentials!");
+    return;
+  }
   document.getElementById("publicSite").classList.add("hidden");
   document.getElementById("publicNav").classList.add("hidden");
   document.getElementById("erpNav").classList.remove("hidden");
