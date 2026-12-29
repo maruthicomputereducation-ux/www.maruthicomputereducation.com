@@ -127,10 +127,18 @@ function initSupabase() {
 initSupabase();
 
 function applyLogoEverywhere() {
-  ["navLogo", "idLogo", "mcLogo", "certLogo"].forEach(id => {
+  ["navLogo", "idLogo", "mcLogo", "certLogo", "adminLogoPreview"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.src = customLogo || "assets/logo.jpg";
   });
+}
+
+async function previewAdminLogo(input) {
+  const dataUrl = await fileToDataUrl(input);
+  if (dataUrl) {
+    const prev = document.getElementById("adminLogoPreview");
+    if (prev) prev.src = dataUrl;
+  }
 }
 applyLogoEverywhere();
 

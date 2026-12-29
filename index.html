@@ -1347,11 +1347,18 @@
         </div>
 
         <div class="card">
-          <h3 class="sub-head">2. Institution Logo Upload</h3>
-          <div class="toolbar">
-            <input type="file" id="adminLogoInput" accept="image/*" />
-            <button class="btn-primary" onclick="uploadAdminLogo()">Save & Apply Logo Everywhere</button>
-            <button class="btn-secondary" onclick="resetDefaultLogo()">Reset Default Logo</button>
+          <h3 class="sub-head">2. Institution Logo Upload (Admin)</h3>
+          <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+            <img id="adminLogoPreview" src="assets/logo.jpg" alt="Logo Preview" style="width:72px;height:72px;border-radius:50%;object-fit:cover;border:2px solid #1b365d;background:#fff;" />
+            <div style="flex:1;min-width:220px;">
+              <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Select Logo Image (PNG/JPG/WEBP)</label>
+              <div class="toolbar" style="margin-bottom:0;">
+                <input type="file" id="adminLogoInput" accept="image/*" onchange="previewAdminLogo(this)" />
+                <button type="button" class="btn-primary" onclick="uploadAdminLogo()">Save & Apply Logo Everywhere</button>
+                <button type="button" class="btn-secondary" onclick="resetDefaultLogo()">Reset Default Logo</button>
+              </div>
+              <p class="hint">Logo automatically updates on Navbar, ID Card, Marks Card &amp; Certificate.</p>
+            </div>
           </div>
         </div>
 
