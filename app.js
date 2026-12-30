@@ -97,6 +97,20 @@ let activeExamStudent = null;
 let activeExamScope = "home";
 let activeExamDate = "";
 
+// ---------- Role-based Student Visibility Helper ----------
+function getVisibleStudentsForCurrentUser() {
+  if (!currentUser) return students;
+  if (currentUser.role === "subbranch") {
+    const myBranch = String(currentUser.branchCode || "").trim().toUpperCase();
+    return students.filter(s => String(s.branch || "Main").trim().toUpperCase() === myBranch);
+  }
+  if (currentUser.role === "student") {
+    return students.filter(s => String(s.regNo || "").trim().toLowerCase() === String(currentUser.regNo || "").trim().toLowerCase());
+  }
+  return students;
+}
+
+
 function initSupabase() {
   const savedUrl = localStorage.getItem("mcec_sb_url") || (window.MCEC_CONFIG && window.MCEC_CONFIG.SUPABASE_URL) || "";
   const savedKey = localStorage.getItem("mcec_sb_key") || (window.MCEC_CONFIG && window.MCEC_CONFIG.SUPABASE_ANON_KEY) || "";
@@ -238,6 +252,15 @@ function handleLogin(e) {
   applyRoleSidebarVisibility();
   document.getElementById("attDate").valueAsDate = new Date();
   document.getElementById("admDate").valueAsDate = new Date();
+  const admBranchEl = document.getElementById("admBranch");
+  if (admBranchEl) {
+    if (currentUser.role === "subbranch") {
+      admBranchEl.value = currentUser.branchCode || "";
+      admBranchEl.readOnly = true;
+    } else {
+      admBranchEl.readOnly = false;
+    }
+  }
   document.getElementById("sbUrl").value = localStorage.getItem("mcec_sb_url") || "";
   document.getElementById("sbKey").value = localStorage.getItem("mcec_sb_key") || "";
   loadExamBuilderForm();
@@ -303,14 +326,16 @@ function renderAll() {
 }
 
 function renderStats() {
-  const totalCollected = students.reduce((s, x) => s + Number(x.paidFee || 0), 0);
-  const totalFees = students.reduce((s, x) => s + Number(x.totalFee || 0), 0);
-  const completed = students.filter(x => x.courseStatus === "Completed").length;
-  const issued = students.filter(x => x.marksCardStatus === "Issued").length;
+  const visibleStudents = getVisibleStudentsForCurrentUser();
+  const totalCollected = visibleStudents.reduce((s, x) => s + Number(x.paidFee || 0), 0);
+  const totalFees = visibleStudents.reduce((s, x) => s + Number(x.totalFee || 0), 0);
+  const completed = visibleStudents.filter(x => x.courseStatus === "Completed").length;
+  const issued = visibleStudents.filter(x => x.marksCardStatus === "Issued").length;
   const today = document.getElementById("attDate").value || new Date().toISOString().slice(0, 10);
-  const presentToday = Object.values(attendance[today] || {}).filter(v => v === "P").length;
+  const todayRec = attendance[today] || {};
+  const presentToday = visibleStudents.filter(s => todayRec[s.regNo] === "P").length;
 
-  document.getElementById("statStudents").textContent = students.length;
+  document.getElementById("statStudents").textContent = visibleStudents.length;
   document.getElementById("statCompleted").textContent = completed;
   document.getElementById("statCollected").textContent = "₹" + totalCollected.toLocaleString("en-IN");
   document.getElementById("statPending").textContent = "₹" + (totalFees - totalCollected).toLocaleString("en-IN");
@@ -336,7 +361,7 @@ async function submitAdmission(e) {
     email: document.getElementById("admEmail").value.trim(),
     qualification: document.getElementById("admQual").value.trim(),
     aadhaar: document.getElementById("admAadhaar").value.trim(),
-    branch: document.getElementById("admBranch").value.trim() || "Main",
+    branch: (currentUser && currentUser.role === "subbranch") ? (currentUser.branchCode || "SUB01").trim() : (document.getElementById("admBranch").value.trim() || "Main"),
     address: document.getElementById("admAddress").value.trim(),
     course: document.getElementById("admCourse").value,
     batch: document.getElementById("admBatch").value.trim() || "Regular",
@@ -375,9 +400,10 @@ function renderStudents() {
   const q = (document.getElementById("studentSearch").value || "").toLowerCase();
   const stFilter = document.getElementById("statusFilter").value;
   const tbody = document.getElementById("studentTableBody");
+  const isAdmin = currentUser && currentUser.role === "admin";
   tbody.innerHTML = "";
 
-  students.filter(s => {
+  getVisibleStudentsForCurrentUser().filter(s => {
     const matchQ = !q || s.name.toLowerCase().includes(q) || s.regNo.toLowerCase().includes(q) ||
                    s.phone.toLowerCase().includes(q) || s.course.toLowerCase().includes(q);
     const matchSt = !stFilter || s.courseStatus === stFilter;
@@ -387,6 +413,10 @@ function renderStudents() {
     const mClass = s.marksCardStatus === "Issued" ? "pill-green" : "pill-amber";
     const docsHtml = (s.docId ? `<a href="${s.docId}" download="${s.regNo}_ID">ID</a> ` : "") +
                      (s.docEdu ? `<a href="${s.docEdu}" download="${s.regNo}_Edu">Edu</a>` : "");
+    const adminBtns = isAdmin
+      ? `<button class="btn-primary btn-sm" onclick="openEditStudentModal('${escapeHtml(s.regNo)}')">Edit</button>
+         <button class="btn-danger btn-sm" onclick="deleteStudent('${escapeHtml(s.regNo)}')">Del</button>`
+      : "";
     tbody.innerHTML += `<tr>
       <td><img src="${s.photo || AVATAR_SVG}" class="thumb" /></td>
       <td><b>${s.regNo}</b><br><small>${s.branch || "Main"}</small></td>
@@ -397,12 +427,89 @@ function renderStudents() {
       <td><span class="pill ${cClass}">${s.courseStatus}</span></td>
       <td><span class="pill ${mClass}">${s.marksCardStatus}</span></td>
       <td>${docsHtml || "-"}</td>
-      <td>
-        <button class="btn-secondary btn-sm" onclick="openIdFor('${s.regNo}')">ID</button>
-        <button class="btn-danger" onclick="deleteStudent('${s.regNo}')">Del</button>
+      <td style="white-space:nowrap;">
+        <button class="btn-secondary btn-sm" onclick="openIdFor('${escapeHtml(s.regNo)}')">ID</button>
+        ${adminBtns}
       </td>
     </tr>`;
   });
+}
+
+// ---------- Admin Edit Student Modal ----------
+function openEditStudentModal(regNo) {
+  if (!currentUser || currentUser.role !== "admin") return alert("Only Admin can edit students.");
+  const s = students.find(x => String(x.regNo).toLowerCase() === String(regNo).toLowerCase());
+  if (!s) return alert("Student not found.");
+  document.getElementById("editStuOrigRegNo").value = s.regNo;
+  document.getElementById("editStuRegNo").value = s.regNo;
+  document.getElementById("editStuName").value = s.name || "";
+  document.getElementById("editStuFather").value = s.fatherName || "";
+  document.getElementById("editStuMother").value = s.motherName || "";
+  document.getElementById("editStuDob").value = s.dob || "";
+  document.getElementById("editStuGender").value = s.gender || "Male";
+  document.getElementById("editStuPhone").value = s.phone || "";
+  document.getElementById("editStuEmail").value = s.email || "";
+  document.getElementById("editStuQual").value = s.qualification || "";
+  document.getElementById("editStuBranch").value = s.branch || "Main";
+  document.getElementById("editStuCourse").value = s.course || "";
+  document.getElementById("editStuBatch").value = s.batch || "Regular";
+  document.getElementById("editStuFee").value = Number(s.totalFee || 0);
+  document.getElementById("editStuPaid").value = Number(s.paidFee || 0);
+  document.getElementById("editStuExamStatus").value = s.examStatus || "Not Appeared";
+  document.getElementById("editStuCourseStatus").value = s.courseStatus || "Pursuing";
+  document.getElementById("editStuCardStatus").value = s.marksCardStatus || "Not Issued";
+  document.getElementById("editStuAddress").value = s.address || "";
+  document.getElementById("editStudentModal").classList.remove("hidden");
+}
+
+function closeEditStudentModal() {
+  const m = document.getElementById("editStudentModal");
+  if (m) m.classList.add("hidden");
+}
+
+async function saveEditedStudent(e) {
+  e.preventDefault();
+  if (!currentUser || currentUser.role !== "admin") return alert("Only Admin can edit students.");
+  const origReg = document.getElementById("editStuOrigRegNo").value;
+  const s = students.find(x => String(x.regNo).toLowerCase() === String(origReg).toLowerCase());
+  if (!s) return;
+
+  s.name = document.getElementById("editStuName").value.trim();
+  s.fatherName = document.getElementById("editStuFather").value.trim();
+  s.motherName = document.getElementById("editStuMother").value.trim();
+  s.dob = document.getElementById("editStuDob").value;
+  s.gender = document.getElementById("editStuGender").value;
+  s.phone = document.getElementById("editStuPhone").value.trim();
+  s.email = document.getElementById("editStuEmail").value.trim();
+  s.qualification = document.getElementById("editStuQual").value.trim();
+  s.branch = document.getElementById("editStuBranch").value.trim() || "Main";
+  s.course = document.getElementById("editStuCourse").value.trim();
+  s.batch = document.getElementById("editStuBatch").value.trim() || "Regular";
+  s.totalFee = Math.max(0, Number(document.getElementById("editStuFee").value || 0));
+  s.paidFee = Math.max(0, Number(document.getElementById("editStuPaid").value || 0));
+  s.examStatus = document.getElementById("editStuExamStatus").value;
+  s.courseStatus = document.getElementById("editStuCourseStatus").value;
+  s.marksCardStatus = document.getElementById("editStuCardStatus").value;
+  s.address = document.getElementById("editStuAddress").value.trim();
+
+  saveLocal();
+  const sb = (typeof getActiveSupabase === "function") ? getActiveSupabase() : supabaseClient;
+  if (sb) {
+    try {
+      await sb.from("students").upsert({
+        reg_no: s.regNo, name: s.name, father_name: s.fatherName,
+        course: s.course, phone: s.phone, total_fee: s.totalFee,
+        paid_fee: s.paidFee, exam_status: s.examStatus,
+        course_status: s.courseStatus, marks_card_status: s.marksCardStatus,
+        data_json: s
+      });
+    } catch (err) {
+      console.error("Supabase edit student error:", err);
+    }
+  }
+  closeEditStudentModal();
+  renderAll();
+  alert(`Student ${s.name} (${s.regNo}) updated!`);
 }
 
 function openIdFor(regNo) {
@@ -424,7 +531,7 @@ function renderAttendance() {
   const rec = attendance[date] || {};
   const tbody = document.getElementById("attendanceTableBody");
   tbody.innerHTML = "";
-  students.forEach(s => {
+  getVisibleStudentsForCurrentUser().forEach(s => {
     const st = rec[s.regNo] || "P";
     const totalP = Object.values(attendance).filter(day => day[s.regNo] === "P").length;
     tbody.innerHTML += `<tr>
@@ -516,9 +623,7 @@ function payFee(regNo) {
 
 // ---------- Selects & Cards ----------
 function populateSelects() {
-  const list = currentUser && currentUser.role === "student"
-    ? students.filter(s => s.regNo === currentUser.regNo)
-    : students;
+  const list = getVisibleStudentsForCurrentUser();
   const opts = list.map(s => `<option value="${s.regNo}">${s.regNo} - ${s.name}</option>`).join("");
   ["marksStudentSelect", "idStudentSelect", "mcStudentSelect", "certStudentSelect", "credStudentSelect"].forEach(id => {
     const el = document.getElementById(id);
@@ -2115,7 +2220,7 @@ function saveRemittancesLocal() { localStorage.setItem("mcec_v5_fee_remittances"
 function populateRemitStudentSelect() {
   const sel = document.getElementById("remitStudentSelect");
   if (!sel) return;
-  sel.innerHTML = students.map(s =>
+  sel.innerHTML = getVisibleStudentsForCurrentUser().map(s =>
     `<option value="${escapeHtml(s.regNo)}">${escapeHtml(s.regNo)} - ${escapeHtml(s.name)} (Bal: ₹${Math.max(0, Number(s.totalFee||0) - Number(s.paidFee||0))})</option>`
   ).join("");
   const dt = document.getElementById("remitDate");
@@ -2414,7 +2519,7 @@ renderFees = function() {
   const isAdmin = currentUser && currentUser.role === "admin";
   if (tbody) {
     tbody.innerHTML = "";
-    students.filter(s => !q || s.name.toLowerCase().includes(q) || s.regNo.toLowerCase().includes(q))
+    getVisibleStudentsForCurrentUser().filter(s => !q || s.name.toLowerCase().includes(q) || s.regNo.toLowerCase().includes(q))
       .forEach(s => {
         const totalFee = Number(s.totalFee || 0);
         const paidFee = Number(s.paidFee || 0);
@@ -3085,6 +3190,7 @@ function filterOutDeletedStudents(list) {
 }
 
 deleteStudent = async function (regNo) {
+  if (!currentUser || currentUser.role !== "admin") return alert("Only Admin can delete students.");
   if (!confirm("Delete student " + regNo + "?")) return;
   isDeletingStudent = true;
   const targetReg = String(regNo || "").trim();
