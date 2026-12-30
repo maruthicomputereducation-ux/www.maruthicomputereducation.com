@@ -3086,3 +3086,66 @@ document.addEventListener("visibilitychange", () => {
     scheduleRealtimeRefresh();
   }
 });
+const DELETED_REGS_KEY = "mcec_v4_deleted_student_regs";
+let deletedStudentRegs = JSON.parse(localStorage.getItem(DELETED_REGS_KEY) || "[]");
+let isDeletingStudent = false;
+
+function markStudentDeletedLocally(regNo) {
+  const key = String(regNo || "").trim().toUpperCase();
+  if (!key) return;
+  if (!deletedStudentRegs.includes(key)) {
+    deletedStudentRegs.push(key);
+    localStorage.setItem(DELETED_REGS_KEY, JSON.stringify(deletedStudentRegs));
+  }
+}
+
+function filterOutDeletedStudents(list) {
+  const blocked = new Set((deletedStudentRegs || []).map(x => String(x).toUpperCase()));
+  return (list || []).filter(s => s && !blocked.has(String(s.regNo || "").trim().toUpperCase()));
+}
+
+deleteStudent = async function (regNo) {
+  if (!confirm("Delete student " + regNo + "?")) return;
+  isDeletingStudent = true;
+  const targetReg = String(regNo || "").trim();
+  markStudentDeletedLocally(targetReg);
+
+  students = students.filter(s => String(s.regNo).toLowerCase() !== targetReg.toLowerCase());
+  saveLocal();
+  renderAll();
+
+  const sb = (typeof getActiveSupabase === "function")
+    ? getActiveSupabase()
+    : ((typeof getSbForSync === "function") ? getSbForSync() : supabaseClient);
+
+  if (sb) {
+    let { error, count } = await sb
+      .from("students")
+      .delete({ count: "exact" })
+      .eq("reg_no", targetReg);
+
+    if (!error && (!count || count === 0)) {
+      const res2 = await sb
+        .from("students")
+        .delete({ count: "exact" })
+        .ilike("reg_no", targetReg);
+      error = res2.error;
+    }
+
+    if (error) {
+      console.error("Supabase delete error:", error.message);
+      alert("Supabase delete failed: " + error.message);
+    } else {
+      const { data: checkRows } = await sb
+        .from("students")
+        .select("reg_no")
+        .eq("reg_no", targetReg);
+      if (!checkRows || checkRows.length === 0) {
+        deletedStudentRegs = deletedStudentRegs.filter(x => x !== targetReg.toUpperCase());
+        localStorage.setItem(DELETED_REGS_KEY, JSON.stringify(deletedStudentRegs));
+      }
+    }
+  }
+
+  setTimeout(() => { isDeletingStudent = false; }, 1200);
+};
