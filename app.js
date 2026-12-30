@@ -2955,4 +2955,67 @@ async function pushCoreSettingsToSupabase() {
 }
 
 // Page load ಆದ ತಕ್ಷಣ Supabase ನಿಂದ ಎಲ್ಲಾ ಡೇಟಾ ಎಳೆಯುವುದು
-pullAllFromSupabase();
+pullAllFromSupabase(); 
+// --- Branch Login & Credentials Sync with Supabase (portal_settings) ---
+function getSbForSync() {
+  if (typeof supabaseClient !== "undefined" && supabaseClient) return supabaseClient;
+  const cfg = window.MCEC_CONFIG || {};
+  const url = localStorage.getItem("mcec_sb_url") || cfg.SUPABASE_URL || "";
+  const key = localStorage.getItem("mcec_sb_key") || cfg.SUPABASE_ANON_KEY || "";
+  if (url && key && window.supabase) {
+    supabaseClient = window.supabase.createClient(url, key);
+    return supabaseClient;
+  }
+  return null;
+}
+
+async function saveBranchLoginsToPortal() {
+  const sb = getSbForSync();
+  if (!sb) return;
+  const { error } = await sb.from("portal_settings").upsert({
+    key: "branch_logins_v1",
+    value_json: credentials.branches || [],
+    updated_at: new Date().toISOString()
+  });
+  if (error) console.error("branch_logins_v1 save error:", error.message);
+}
+
+async function syncBranchLoginsFromPortal() {
+  const sb = getSbForSync();
+  if (!sb) return;
+  const { data, error } = await sb
+    .from("portal_settings")
+    .select("key, value_json")
+    .in("key", ["branch_logins_v1", "auth_credentials_v1"]);
+  if (error || !data) return;
+
+  data.forEach(row => {
+    if (row.key === "branch_logins_v1" && Array.isArray(row.value_json)) {
+      credentials.branches = row.value_json;
+    }
+    if (row.key === "auth_credentials_v1" && row.value_json && typeof row.value_json === "object") {
+      if (row.value_json.studentDefaultPass) {
+        credentials.studentDefaultPassword = row.value_json.studentDefaultPass;
+      }
+    }
+  });
+
+  saveLocal();
+  if (typeof renderBranchCredentialsTable === "function") {
+    renderBranchCredentialsTable();
+  }
+}
+
+const _origAddBranch = addOrUpdateBranchLogin;
+addOrUpdateBranchLogin = async function () {
+  _origAddBranch();
+  await saveBranchLoginsToPortal();
+};
+
+const _origDelBranch = deleteBranchLogin;
+deleteBranchLogin = async function (code) {
+  _origDelBranch(code);
+  await saveBranchLoginsToPortal();
+};
+
+syncBranchLoginsFromPortal();
