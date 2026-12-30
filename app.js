@@ -3235,3 +3235,192 @@ deleteStudent = async function (regNo) {
 
   setTimeout(() => { isDeletingStudent = false; }, 1200);
 };
+// ---------- Immediate Online Sync Fix: Branch Fees Remittances ----------
+function normalizeBranchKey(val) {
+  return String(val || "")
+    .replace(/^branch\s*\(/i, "")
+    .replace(/\)$/i, "")
+    .trim()
+    .toUpperCase();
+}
+
+function isRemittanceForCurrentBranch(rem, user) {
+  if (!user) return true;
+  if (user.role === "admin" || user.role === "staff") return true;
+  const userCode = normalizeBranchKey(user.branchCode);
+  const userName = normalizeBranchKey(user.name);
+  const remCode = normalizeBranchKey(rem.branchCode);
+  const remBranch = normalizeBranchKey(rem.branch);
+
+  if (userCode && (remCode === userCode || remBranch === userCode || remBranch.includes(userCode))) {
+    return true;
+  }
+  if (userName && (remBranch === userName || remCode === userName)) {
+    return true;
+  }
+  return false;
+}
+
+async function pushFeeRemittancesToSupabase() {
+  const sb = (typeof getActiveSupabase === "function")
+    ? getActiveSupabase()
+    : ((typeof getSbForSync === "function") ? getSbForSync() : supabaseClient);
+  if (!sb) return;
+
+  try {
+    const { error } = await sb.from("portal_settings").upsert({
+      key: "fee_remittances_v5",
+      value_json: feeRemittances,
+      updated_at: new Date().toISOString()
+    });
+    if (error) console.error("Remittance sync error:", error.message);
+  } catch (err) {
+    console.error("Remittance upsert failed:", err);
+  }
+}
+
+async function pullFeeRemittancesAndStudentsLive() {
+  const sb = (typeof getActiveSupabase === "function")
+    ? getActiveSupabase()
+    : ((typeof getSbForSync === "function") ? getSbForSync() : supabaseClient);
+  if (!sb) return;
+
+  try {
+    const [remRes, stRes] = await Promise.all([
+      sb.from("portal_settings").select("value_json, updated_at").eq("key", "fee_remittances_v5").maybeSingle(),
+      sb.from("students").select("data_json")
+    ]);
+
+    let changed = false;
+
+    if (!remRes.error && remRes.data && Array.isArray(remRes.data.value_json)) {
+      const remoteList = remRes.data.value_json;
+      const localJson = JSON.stringify(feeRemittances || []);
+      const remoteJson = JSON.stringify(remoteList);
+      if (localJson !== remoteJson) {
+        feeRemittances = remoteList;
+        saveRemittancesLocal();
+        changed = true;
+      }
+    }
+
+    if (!stRes.error && Array.isArray(stRes.data) && stRes.data.length) {
+      const remoteStudents = stRes.data.map(x => x.data_json).filter(Boolean);
+      const filtered = (typeof filterOutDeletedStudents === "function")
+        ? filterOutDeletedStudents(remoteStudents)
+        : remoteStudents;
+      if (filtered.length) {
+        students = filtered;
+        saveLocal();
+        changed = true;
+      }
+    }
+
+    if (changed && currentUser) {
+      renderStats();
+      renderStudents();
+      renderFees();
+      renderFeeRemittances();
+    }
+  } catch (err) {
+    console.warn("Live remittance pull failed:", err);
+  }
+}
+
+// Override submitBranchFeeRemittance to also push immediately to Supabase
+const _origSubmitBranchFeeRemittance = submitBranchFeeRemittance;
+submitBranchFeeRemittance = async function (e) {
+  await _origSubmitBranchFeeRemittance(e);
+  await pushFeeRemittancesToSupabase();
+  await pullFeeRemittancesAndStudentsLive();
+};
+
+// Override markRemittanceReceived to sync BOTH remittance status AND student paidFee to Supabase
+markRemittanceReceived = async function (id) {
+  if (!currentUser || currentUser.role !== "admin") {
+    return alert("Only Admin can mark remittances as received.");
+  }
+  const item = feeRemittances.find(r => r.id === id);
+  if (!item) return;
+
+  item.status = "Admin Received";
+  item.receivedAt = new Date().toLocaleString("en-IN");
+
+  let updatedStudent = null;
+  if (!item.feeCredited) {
+    const st = students.find(s => String(s.regNo).toLowerCase() === String(item.regNo).toLowerCase());
+    if (st) {
+      st.paidFee = Number(st.paidFee || 0) + Number(item.amount || 0);
+      item.feeCredited = true;
+      updatedStudent = st;
+      saveLocal();
+    }
+  }
+
+  saveRemittancesLocal();
+  renderAll();
+  renderFeeRemittances();
+
+  const sb = (typeof getActiveSupabase === "function")
+    ? getActiveSupabase()
+    : ((typeof getSbForSync === "function") ? getSbForSync() : supabaseClient);
+
+  if (sb) {
+    await pushFeeRemittancesToSupabase();
+    if (updatedStudent) {
+      try {
+        await sb.from("students").upsert({
+          reg_no: updatedStudent.regNo,
+          name: updatedStudent.name,
+          father_name: updatedStudent.fatherName,
+          course: updatedStudent.course,
+          phone: updatedStudent.phone,
+          total_fee: updatedStudent.totalFee,
+          paid_fee: updatedStudent.paidFee,
+          exam_status: updatedStudent.examStatus,
+          course_status: updatedStudent.courseStatus,
+          marks_card_status: updatedStudent.marksCardStatus,
+          data_json: updatedStudent
+        });
+      } catch (err) {
+        console.error("Student fee sync error:", err);
+      }
+    }
+  }
+
+  alert(`Marked Bill ${item.billNo} as Admin Received & synced online!`);
+};
+
+// Override renderFeeRemittances so Branch History matches by branchCode OR branch name
+const _origRenderFeeRemittances = renderFeeRemittances;
+renderFeeRemittances = function () {
+  _origRenderFeeRemittances();
+  const bBody = document.getElementById("branchFeeHistoryBody");
+  if (bBody && currentUser && currentUser.role === "subbranch") {
+    const myRows = feeRemittances.filter(r => isRemittanceForCurrentBranch(r, currentUser));
+    bBody.innerHTML = myRows.length ? myRows.map(r => {
+      const isRecv = r.status === "Admin Received";
+      const billBtn = r.billDataUrl
+        ? `<button class="btn-secondary btn-sm" onclick="openBillModal('${escapeHtml(r.id)}')">View Bill</button>`
+        : "-";
+      return `<tr>
+        <td>${escapeHtml(r.date)}</td>
+        <td>${escapeHtml(r.studentName)} (${escapeHtml(r.regNo)})</td>
+        <td><b>${escapeHtml(r.billNo)}</b></td>
+        <td><b>₹${Number(r.amount || 0).toLocaleString("en-IN")}</b></td>
+        <td>${billBtn}</td>
+        <td><span class="pill ${isRecv ? "pill-green" : "pill-amber"}">${escapeHtml(r.status)}</span></td>
+        <td>${escapeHtml(r.receivedAt || "-")}</td>
+      </tr>`;
+    }).join("") : `<tr><td colspan="7" style="text-align:center;color:#64748b;">No remittances sent yet.</td></tr>`;
+  }
+};
+
+// Immediate pull on login + every 5s when logged in (Realtime backup)
+setInterval(() => {
+  if (currentUser && !document.hidden) {
+    pullFeeRemittancesAndStudentsLive();
+  }
+}, 5000);
+
+pullFeeRemittancesAndStudentsLive();
