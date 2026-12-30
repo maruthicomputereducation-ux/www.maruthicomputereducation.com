@@ -5,30 +5,10 @@ const AVATAR_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(
      <circle cx='45' cy='38' r='18' fill='#94a3b8'/>
      <path d='M15 95 C15 68, 75 68, 75 95' fill='#94a3b8'/>
    </svg>`
+  
 );
 
-const DEFAULT_STUDENTS = [
-  {
-    regNo: "MC202601", name: "Kiran Kumar", fatherName: "Ramesh Kumar", motherName: "Lakshmi",
-    dob: "2004-05-12", gender: "Male", phone: "9876543210", email: "kiran@example.com",
-    qualification: "PUC", aadhaar: "XXXX-XXXX-1234", branch: "Main", address: "Mariyammanahalli",
-    course: "Tally Prime with GST", batch: "10:00 AM - 11:30 AM", admissionDate: "2026-06-10",
-    totalFee: 5000, paidFee: 5000, examStatus: "Appeared", courseStatus: "Completed",
-    marksCardStatus: "Issued", issueDate: "2026-12-01", customPassword: "",
-    marks: { sub1: 88, sub2: 92, sub3: 95, sub4: 89 },
-    photo: "", docId: "", docEdu: ""
-  },
-  {
-    regNo: "MC202602", name: "Anusha R", fatherName: "Ravi Kumar", motherName: "Geetha",
-    dob: "2005-08-20", gender: "Female", phone: "9845012345", email: "anusha@example.com",
-    qualification: "Degree", aadhaar: "XXXX-XXXX-5678", branch: "SUB01", address: "Hosapete",
-    course: "Basic Computer & MS Office", batch: "02:00 PM - 03:30 PM", admissionDate: "2026-09-01",
-    totalFee: 3500, paidFee: 2000, examStatus: "Appearing", courseStatus: "Pursuing",
-    marksCardStatus: "Not Issued", issueDate: "", customPassword: "",
-    marks: { sub1: 0, sub2: 0, sub3: 0, sub4: 0 },
-    photo: "", docId: "", docEdu: ""
-  }
-];
+const DEFAULT_STUDENTS = [];
 
 const DEFAULT_CREDENTIALS = {
   admin: { username: "admin", password: "admin123" },
