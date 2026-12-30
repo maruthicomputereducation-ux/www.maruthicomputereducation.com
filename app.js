@@ -3019,3 +3019,70 @@ deleteBranchLogin = async function (code) {
 };
 
 syncBranchLoginsFromPortal();
+// ---------- Realtime Live Updates (Admin & Branch Logins) ----------
+let mcecRealtimeChannel = null;
+let mcecSyncTimer = null;
+
+function scheduleRealtimeRefresh() {
+  clearTimeout(mcecSyncTimer);
+  mcecSyncTimer = setTimeout(async () => {
+    if (typeof pullAllFromSupabase === "function") {
+      await pullAllFromSupabase();
+    } else {
+      const sb = (typeof getSbForSync === "function") ? getSbForSync() : supabaseClient;
+      if (!sb) return;
+      const { data: stRows } = await sb.from("students").select("data_json");
+      if (stRows && stRows.length) {
+        students = stRows.map(x => x.data_json).filter(Boolean);
+        saveLocal();
+      }
+      if (typeof syncBranchLoginsFromPortal === "function") {
+        await syncBranchLoginsFromPortal();
+      }
+    }
+
+    if (currentUser) {
+      renderAll();
+      if (typeof renderFeeRemittances === "function") renderFeeRemittances();
+      if (typeof renderExpenses === "function") renderExpenses();
+      if (typeof renderBranchTeachers === "function") renderBranchTeachers();
+      if (typeof renderGpsAttendanceLogs === "function") renderGpsAttendanceLogs();
+    }
+  }, 250);
+}
+
+function startRealtimeLiveSync() {
+  const sb = (typeof getActiveSupabase === "function")
+    ? getActiveSupabase()
+    : ((typeof getSbForSync === "function") ? getSbForSync() : supabaseClient);
+  if (!sb || !sb.channel || mcecRealtimeChannel) return;
+
+  mcecRealtimeChannel = sb
+    .channel("mcec-erp-live-sync")
+    .on("postgres_changes", { event: "*", schema: "public", table: "students" }, scheduleRealtimeRefresh)
+    .on("postgres_changes", { event: "*", schema: "public", table: "portal_settings" }, scheduleRealtimeRefresh)
+    .on("postgres_changes", { event: "*", schema: "public", table: "branch_teachers" }, scheduleRealtimeRefresh)
+    .on("postgres_changes", { event: "*", schema: "public", table: "gps_attendance_logs" }, scheduleRealtimeRefresh)
+    .on("postgres_changes", { event: "*", schema: "public", table: "app_settings" }, scheduleRealtimeRefresh)
+    .on("postgres_changes", { event: "*", schema: "public", table: "site_settings" }, scheduleRealtimeRefresh)
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        console.log("Realtime ERP sync active");
+      }
+    });
+}
+
+startRealtimeLiveSync();
+
+// Tab switch / Mobile resume ಆದಾಗಲೂ ತಾಜಾ data ತರಲು
+const _origShowTabLive = showTab;
+showTab = function (tabId, btn) {
+  _origShowTabLive(tabId, btn);
+  scheduleRealtimeRefresh();
+};
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && currentUser) {
+    scheduleRealtimeRefresh();
+  }
+});
