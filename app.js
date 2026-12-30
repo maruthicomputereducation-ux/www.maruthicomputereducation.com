@@ -2810,3 +2810,149 @@ if (typeof renderAll === "function") {
     console.error("Credential sync error:", e);
   }
 })();
+function getActiveSupabase() {
+  if (supabaseClient) return supabaseClient;
+  initSupabase();
+  return supabaseClient;
+}
+
+// 1. Branch Logins -> Supabase (portal_settings: branch_logins_v1)
+async function pushBranchesToSupabase() {
+  const sb = getActiveSupabase();
+  if (!sb) return;
+  const list = credentials.branches || [];
+  const { error } = await sb.from("portal_settings").upsert({
+    key: "branch_logins_v1",
+    value_json: list,
+    updated_at: new Date().toISOString()
+  });
+  if (error) console.error("Branch sync error:", error.message);
+}
+
+const _origAddOrUpdateBranchLogin = addOrUpdateBranchLogin;
+addOrUpdateBranchLogin = async function () {
+  _origAddOrUpdateBranchLogin();
+  await pushBranchesToSupabase();
+};
+
+const _origDeleteBranchLogin = deleteBranchLogin;
+deleteBranchLogin = async function (code) {
+  _origDeleteBranchLogin(code);
+  await pushBranchesToSupabase();
+};
+
+// 2. Full Cloud Sync (Credentials + Branches + Students + Courses + Expenses + Remittances + Teachers + GPS)
+async function pullAllFromSupabase() {
+  const sb = getActiveSupabase();
+  if (!sb) return;
+
+  // Admin / Staff credentials
+  const { data: appCfg } = await sb.from("app_settings").select("*").eq("id", "main").single();
+  if (appCfg) {
+    credentials.admin.username = appCfg.admin_user || credentials.admin.username;
+    credentials.admin.password = appCfg.admin_pass || credentials.admin.password;
+    credentials.staff.username = appCfg.staff_user || credentials.staff.username;
+    credentials.staff.password = appCfg.staff_pass || credentials.staff.password;
+    if (appCfg.student_default_pass) credentials.studentDefaultPassword = appCfg.student_default_pass;
+  }
+
+  // Portal settings (branches, courses, expenses, remittances, visibility, cms)
+  const { data: settingsRows } = await sb
+    .from("portal_settings")
+    .select("key, value_json")
+    .in("key", [
+      "branch_logins_v1",
+      "courses_v4",
+      "expenses_v5",
+      "fee_remittances_v5",
+      "role_visibility_v4",
+      "home_cms_v5",
+      "attendance_v4"
+    ]);
+
+  (settingsRows || []).forEach(r => {
+    if (!r.value_json) return;
+    if (r.key === "branch_logins_v1" && Array.isArray(r.value_json)) {
+      credentials.branches = r.value_json;
+    } else if (r.key === "courses_v4" && Array.isArray(r.value_json)) {
+      courses = r.value_json;
+      saveCourses();
+    } else if (r.key === "expenses_v5" && Array.isArray(r.value_json)) {
+      expenses = r.value_json;
+      saveExpensesLocal();
+    } else if (r.key === "fee_remittances_v5" && Array.isArray(r.value_json)) {
+      feeRemittances = r.value_json;
+      saveRemittancesLocal();
+    } else if (r.key === "role_visibility_v4") {
+      visibility = mergeVisibility(r.value_json);
+    } else if (r.key === "home_cms_v5") {
+      homeCms = Object.assign({}, DEFAULT_HOME_CMS, r.value_json);
+      renderHomeCms();
+    } else if (r.key === "attendance_v4" && typeof r.value_json === "object") {
+      attendance = r.value_json;
+    }
+  });
+
+  // Students
+  const { data: stRows } = await sb.from("students").select("data_json");
+  if (stRows && stRows.length) {
+    students = stRows.map(x => x.data_json).filter(Boolean);
+  }
+
+  // Branch teachers
+  const { data: btRows } = await sb.from("branch_teachers").select("*");
+  if (btRows && btRows.length) {
+    branchTeachers = btRows.map(t => ({
+      id: t.id,
+      branchCode: t.branch_code,
+      name: t.name,
+      phone: t.phone || "",
+      subject: t.subject || "",
+      username: t.username,
+      password: t.password,
+      active: t.active !== false
+    }));
+    saveBranchTeachersLocal();
+  }
+
+  // GPS attendance
+  const { data: gpsRows } = await sb.from("gps_attendance_logs").select("*");
+  if (gpsRows && gpsRows.length) {
+    gpsAttendanceLogs = gpsRows.map(g => ({
+      id: g.id,
+      attDate: g.att_date,
+      timeStr: g.time_str,
+      role: g.role,
+      userId: g.user_id,
+      userName: g.user_name,
+      branchCode: g.branch_code,
+      status: g.status,
+      lat: g.lat,
+      lng: g.lng,
+      accuracyM: g.accuracy_m,
+      addressNote: g.address_note,
+      photoDataUrl: g.photo_data_url
+    }));
+    saveGpsAttendanceLocal();
+  }
+
+  saveLocal();
+  if (currentUser) {
+    loadCredentialsForm();
+    renderAll();
+  }
+}
+
+async function pushCoreSettingsToSupabase() {
+  const sb = getActiveSupabase();
+  if (!sb) return;
+  await Promise.allSettled([
+    sb.from("portal_settings").upsert({ key: "courses_v4", value_json: courses, updated_at: new Date().toISOString() }),
+    sb.from("portal_settings").upsert({ key: "attendance_v4", value_json: attendance, updated_at: new Date().toISOString() }),
+    sb.from("portal_settings").upsert({ key: "expenses_v5", value_json: expenses, updated_at: new Date().toISOString() }),
+    sb.from("portal_settings").upsert({ key: "fee_remittances_v5", value_json: feeRemittances, updated_at: new Date().toISOString() })
+  ]);
+}
+
+// Page load ಆದ ತಕ್ಷಣ Supabase ನಿಂದ ಎಲ್ಲಾ ಡೇಟಾ ಎಳೆಯುವುದು
+pullAllFromSupabase();
