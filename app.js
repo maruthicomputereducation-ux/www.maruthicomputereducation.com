@@ -1237,7 +1237,7 @@ async function syncFromSupabase() {
   }
 }
 
-// ---------- v5 Live Home Page CMS ----------
+// ---------- v5 Live Home Page CMS (Fixed Immediate Live Update + Safe Upload) ----------
 const DEFAULT_HOME_CMS = {
   heroTitle: "Maruthi Computer Education Center",
   heroSubtitle: "Computer Training • Tally Prime • DTP • Typing • Verified Certification",
@@ -1247,7 +1247,32 @@ const DEFAULT_HOME_CMS = {
   videos: [{ type: "poster", src: "assets/promo-video.svg" }]
 };
 
-let homeCms = JSON.parse(localStorage.getItem("mcec_v5_home_cms")) || DEFAULT_HOME_CMS;
+function makeFallbackSvg(label) {
+  return "data:image/svg+xml;utf8," + encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='640' height='360' viewBox='0 0 640 360'>
+      <rect width='640' height='360' fill='#e2e8f0'/>
+      <text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' fill='#475569' font-family='Arial, sans-serif' font-size='22' font-weight='bold'>${label}</text>
+    </svg>`
+  );
+}
+
+let homeCms = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem("mcec_v5_home_cms"));
+    if (saved && typeof saved === "object") {
+      return {
+        heroTitle: saved.heroTitle || DEFAULT_HOME_CMS.heroTitle,
+        heroSubtitle: saved.heroSubtitle || DEFAULT_HOME_CMS.heroSubtitle,
+        footerText: saved.footerText || DEFAULT_HOME_CMS.footerText,
+        trainingImages: Array.isArray(saved.trainingImages) ? saved.trainingImages : [...DEFAULT_HOME_CMS.trainingImages],
+        brochureImages: Array.isArray(saved.brochureImages) ? saved.brochureImages : [...DEFAULT_HOME_CMS.brochureImages],
+        videos: Array.isArray(saved.videos) ? saved.videos : [...DEFAULT_HOME_CMS.videos]
+      };
+    }
+  } catch (_) {}
+  return JSON.parse(JSON.stringify(DEFAULT_HOME_CMS));
+})();
+
 const cmsChannel = ("BroadcastChannel" in window) ? new BroadcastChannel("mcec_home_cms_live") : null;
 if (cmsChannel) {
   cmsChannel.onmessage = (ev) => {
@@ -1259,14 +1284,70 @@ if (cmsChannel) {
 }
 window.addEventListener("storage", (ev) => {
   if (ev.key === "mcec_v5_home_cms" && ev.newValue) {
-    homeCms = JSON.parse(ev.newValue);
-    renderHomeCms();
+    try {
+      homeCms = JSON.parse(ev.newValue);
+      renderHomeCms();
+    } catch (_) {}
   }
 });
 
 function toYouTubeEmbed(url) {
   const m = String(url || "").match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
   return m ? `https://www.youtube.com/embed/${m[1]}` : "";
+}
+
+function getCmsSupabaseClient() {
+  if (typeof supabaseClient !== "undefined" && supabaseClient) return supabaseClient;
+  const cfg = window.MCEC_CONFIG || {};
+  const url = localStorage.getItem("mcec_sb_url") || cfg.SUPABASE_URL || "";
+  const key = localStorage.getItem("mcec_sb_key") || cfg.SUPABASE_ANON_KEY || "";
+  if (url && key && window.supabase) {
+    return window.supabase.createClient(url, key);
+  }
+  return null;
+}
+
+async function uploadCmsFileToStorage(file, folder) {
+  const sb = getCmsSupabaseClient();
+  if (!sb || !file) return "";
+  try {
+    const rawExt = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const filePath = `home-cms/${folder}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${rawExt}`;
+    const { error: uploadError } = await sb.storage
+      .from("branding")
+      .upload(filePath, file, { upsert: true, contentType: file.type || undefined });
+    if (uploadError) throw uploadError;
+    const { data: pubData } = sb.storage.from("branding").getPublicUrl(filePath);
+    return pubData && pubData.publicUrl ? pubData.publicUrl : "";
+  } catch (err) {
+    console.warn("Supabase Storage upload skipped/failed:", err.message || err);
+    return "";
+  }
+}
+
+async function fetchHomeCmsFromSupabase() {
+  const sb = getCmsSupabaseClient();
+  if (!sb) return;
+  try {
+    const { data, error } = await sb
+      .from("portal_settings")
+      .select("value_json")
+      .eq("key", "home_cms_v5")
+      .single();
+    if (!error && data && data.value_json && typeof data.value_json === "object") {
+      homeCms = {
+        heroTitle: data.value_json.heroTitle || DEFAULT_HOME_CMS.heroTitle,
+        heroSubtitle: data.value_json.heroSubtitle || DEFAULT_HOME_CMS.heroSubtitle,
+        footerText: data.value_json.footerText || DEFAULT_HOME_CMS.footerText,
+        trainingImages: Array.isArray(data.value_json.trainingImages) ? data.value_json.trainingImages : [],
+        brochureImages: Array.isArray(data.value_json.brochureImages) ? data.value_json.brochureImages : [],
+        videos: Array.isArray(data.value_json.videos) ? data.value_json.videos : []
+      };
+      try { localStorage.setItem("mcec_v5_home_cms", JSON.stringify(homeCms)); } catch (_) {}
+      renderHomeCms();
+      loadCmsEditorForm();
+    }
+  } catch (_) {}
 }
 
 function renderHomeCms() {
@@ -1277,17 +1358,20 @@ function renderHomeCms() {
   if (hSub) hSub.textContent = homeCms.heroSubtitle || DEFAULT_HOME_CMS.heroSubtitle;
   if (fText) fText.textContent = homeCms.footerText || DEFAULT_HOME_CMS.footerText;
 
+  const fallbackImg = makeFallbackSvg("Image Not Found");
+  const fallbackVid = makeFallbackSvg("Video Preview");
+
   const tGrid = document.getElementById("cmsTrainingGrid");
   if (tGrid) {
     tGrid.innerHTML = (homeCms.trainingImages || []).map(src =>
-      `<div class="media-frame"><img src="${escapeHtml(src)}" alt="Training" /></div>`
+      `<div class="media-frame"><img src="${escapeHtml(src)}" alt="Training" onerror="this.onerror=null;this.src='${fallbackImg}';" /></div>`
     ).join("");
   }
 
   const bGrid = document.getElementById("cmsBrochureGrid");
   if (bGrid) {
     bGrid.innerHTML = (homeCms.brochureImages || []).map(src =>
-      `<div class="media-frame"><img src="${escapeHtml(src)}" alt="Brochure" /></div>`
+      `<div class="media-frame"><img src="${escapeHtml(src)}" alt="Brochure" onerror="this.onerror=null;this.src='${fallbackImg}';" /></div>`
     ).join("");
   }
 
@@ -1300,7 +1384,7 @@ function renderHomeCms() {
       if (v.type === "video") {
         return `<div class="media-frame"><video src="${escapeHtml(v.src)}" controls playsinline></video></div>`;
       }
-      return `<div class="media-frame"><img src="${escapeHtml(v.src)}" alt="Video Preview" /></div>`;
+      return `<div class="media-frame"><img src="${escapeHtml(v.src)}" alt="Video Preview" onerror="this.onerror=null;this.src='${fallbackVid}';" /></div>`;
     }).join("");
   }
 
@@ -1311,10 +1395,13 @@ function renderCmsManageLists() {
   const tList = document.getElementById("cmsTrainingManageList");
   const bList = document.getElementById("cmsBrochureManageList");
   const vList = document.getElementById("cmsVideoManageList");
+  const fallbackImg = makeFallbackSvg("Upload or Paste URL");
+  const fallbackVid = makeFallbackSvg("YouTube / Video");
+
   if (tList) {
     tList.innerHTML = (homeCms.trainingImages || []).map((src, i) => `
       <div class="cms-item-card">
-        <img src="${escapeHtml(src)}" />
+        <img src="${escapeHtml(src)}" alt="Training ${i + 1}" onerror="this.onerror=null;this.src='${fallbackImg}';" />
         <button class="btn-danger" onclick="removeCmsMedia('training', ${i})">Remove</button>
       </div>
     `).join("");
@@ -1322,7 +1409,7 @@ function renderCmsManageLists() {
   if (bList) {
     bList.innerHTML = (homeCms.brochureImages || []).map((src, i) => `
       <div class="cms-item-card">
-        <img src="${escapeHtml(src)}" />
+        <img src="${escapeHtml(src)}" alt="Brochure ${i + 1}" onerror="this.onerror=null;this.src='${fallbackImg}';" />
         <button class="btn-danger" onclick="removeCmsMedia('brochure', ${i})">Remove</button>
       </div>
     `).join("");
@@ -1330,7 +1417,9 @@ function renderCmsManageLists() {
   if (vList) {
     vList.innerHTML = (homeCms.videos || []).map((v, i) => `
       <div class="cms-item-card">
-        ${v.type === "video" ? `<video src="${escapeHtml(v.src)}" muted></video>` : `<img src="${v.type === "youtube" ? "assets/promo-video.svg" : escapeHtml(v.src)}" />`}
+        ${v.type === "video"
+          ? `<video src="${escapeHtml(v.src)}" controls muted playsinline></video>`
+          : `<img src="${v.type === "youtube" ? "assets/promo-video.svg" : escapeHtml(v.src)}" alt="Video ${i + 1}" onerror="this.onerror=null;this.src='${fallbackVid}';" />`}
         <button class="btn-danger" onclick="removeCmsVideo(${i})">Remove</button>
       </div>
     `).join("");
@@ -1338,18 +1427,31 @@ function renderCmsManageLists() {
 }
 
 async function saveHomeCmsImmediate() {
-  localStorage.setItem("mcec_v5_home_cms", JSON.stringify(homeCms));
-  if (cmsChannel) cmsChannel.postMessage({ cms: homeCms });
+  let localSaved = true;
+  try {
+    localStorage.setItem("mcec_v5_home_cms", JSON.stringify(homeCms));
+  } catch (err) {
+    localSaved = false;
+    console.warn("localStorage quota exceeded for homeCms:", err);
+  }
+  if (cmsChannel) {
+    try { cmsChannel.postMessage({ cms: homeCms }); } catch (_) {}
+  }
   renderHomeCms();
-  if (supabaseClient) {
+
+  const sb = getCmsSupabaseClient();
+  if (sb) {
     try {
-      await supabaseClient.from("portal_settings").upsert({
+      await sb.from("portal_settings").upsert({
         key: "home_cms_v5",
         value_json: homeCms,
         updated_at: new Date().toISOString()
       });
-    } catch (_) {}
+    } catch (err) {
+      console.warn("Supabase portal_settings save error:", err);
+    }
   }
+  return localSaved;
 }
 
 function loadCmsEditorForm() {
@@ -1380,14 +1482,29 @@ async function resetCmsDefaults() {
 async function addCmsMedia(kind) {
   const fileEl = document.getElementById(kind === "training" ? "cmsTrainingFile" : "cmsBrochureFile");
   const urlEl = document.getElementById(kind === "training" ? "cmsTrainingUrl" : "cmsBrochureUrl");
-  let src = await fileToDataUrl(fileEl);
-  if (!src) src = (urlEl.value || "").trim();
+  const file = fileEl && fileEl.files && fileEl.files[0];
+  let src = "";
+
+  if (file) {
+    src = await uploadCmsFileToStorage(file, kind);
+    if (!src) {
+      src = await fileToDataUrl(fileEl);
+    }
+  }
+  if (!src && urlEl) src = (urlEl.value || "").trim();
   if (!src) return alert("Choose an image file or paste an image URL.");
+
   if (kind === "training") homeCms.trainingImages.push(src);
   else homeCms.brochureImages.push(src);
-  fileEl.value = "";
-  urlEl.value = "";
-  await saveHomeCmsImmediate();
+
+  if (fileEl) fileEl.value = "";
+  if (urlEl) urlEl.value = "";
+  const localSaved = await saveHomeCmsImmediate();
+  if (!localSaved) {
+    alert("Image added live! Note: File is large for browser localStorage. Connect Supabase Storage or use an image URL for permanent storage across reloads.");
+  } else {
+    alert((kind === "training" ? "Training photo" : "Brochure image") + " added & updated live!");
+  }
 }
 
 async function removeCmsMedia(kind, idx) {
@@ -1399,19 +1516,37 @@ async function removeCmsMedia(kind, idx) {
 async function addCmsVideo() {
   const fileEl = document.getElementById("cmsVideoFile");
   const urlEl = document.getElementById("cmsVideoUrl");
-  let src = await fileToDataUrl(fileEl);
+  const file = fileEl && fileEl.files && fileEl.files[0];
+  let src = "";
   let type = "video";
-  if (!src) {
+
+  if (file) {
+    src = await uploadCmsFileToStorage(file, "video");
+    if (!src) {
+      if (file.size <= 3 * 1024 * 1024) {
+        src = await fileToDataUrl(fileEl);
+      } else {
+        src = URL.createObjectURL(file);
+      }
+    }
+  }
+  if (!src && urlEl) {
     const raw = (urlEl.value || "").trim();
     if (!raw) return alert("Upload a video file or paste a YouTube/MP4 link.");
     const yt = toYouTubeEmbed(raw);
     if (yt) { src = yt; type = "youtube"; }
     else { src = raw; type = "video"; }
   }
+
   homeCms.videos.push({ type, src });
-  fileEl.value = "";
-  urlEl.value = "";
-  await saveHomeCmsImmediate();
+  if (fileEl) fileEl.value = "";
+  if (urlEl) urlEl.value = "";
+  const localSaved = await saveHomeCmsImmediate();
+  if (!localSaved || src.startsWith("blob:")) {
+    alert("Video added live for this session! For permanent video across reloads, paste a YouTube / MP4 link or enable Supabase Storage bucket 'branding'.");
+  } else {
+    alert("Video added & updated live!");
+  }
 }
 
 async function removeCmsVideo(idx) {
@@ -1426,6 +1561,7 @@ handleLogin = function(e) {
 };
 
 renderHomeCms();
+fetchHomeCmsFromSupabase();
 
 // ---------- Integrated v10.5 Official A4 Certificate Sync ----------
 let certCustomPhoto = "";
