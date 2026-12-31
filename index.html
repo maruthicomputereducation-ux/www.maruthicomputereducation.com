@@ -148,6 +148,7 @@
       <button class="side-btn" data-tab="certificate" onclick="showTab('certificate', this)">Certificate</button>
       <button class="side-btn" data-tab="examBuilder" onclick="showTab('examBuilder', this)">Online Exam Setup (Admin)</button>
       <button class="side-btn" data-tab="onlineExam" onclick="showTab('onlineExam', this)">Online Exam Login</button>
+      <button class="side-btn" data-tab="studyMaterials" onclick="showTab('studyMaterials', this)">Notes &amp; Model Papers</button>
       <button class="side-btn" data-tab="branchTeachers" onclick="showTab('branchTeachers', this)">Branch Teachers</button>
       <button class="side-btn" data-tab="accessControl" onclick="showTab('accessControl', this)">Logins, Logo & Show/Hide</button>
       <button class="side-btn" data-tab="settings" onclick="showTab('settings', this)">Supabase / Cloud Sync</button>
@@ -268,7 +269,8 @@
         <form id="admissionForm" class="card" onsubmit="submitAdmission(event)">
           <h3 class="sub-head">1. Personal & Academic Details</h3>
           <div class="form-grid">
-            <div><label>Reg No *</label><input type="text" id="admReg" placeholder="MC202603" required /></div>
+            <div><label>Application No (Manual) *</label><input type="text" id="admAppNo" placeholder="e.g. APP-2026-01" required /></div>
+            <div><label>Register No (Auto Unique)</label><input type="text" id="admReg" placeholder="Auto Generated" readonly style="background:#f1f5f9;font-weight:700;" /></div>
             <div><label>Full Name *</label><input type="text" id="admName" required /></div>
             <div><label>Father / Guardian Name *</label><input type="text" id="admFather" required /></div>
             <div><label>Mother Name</label><input type="text" id="admMother" /></div>
@@ -278,7 +280,7 @@
             <div><label>Email</label><input type="email" id="admEmail" /></div>
             <div><label>Qualification</label><input type="text" id="admQual" placeholder="SSLC / PUC / Degree" /></div>
             <div><label>Aadhaar No</label><input type="text" id="admAadhaar" placeholder="XXXX-XXXX-XXXX" /></div>
-            <div><label>Branch</label><input type="text" id="admBranch" placeholder="Main / SUB01" /></div>
+            <div><label>Branch</label><input type="text" id="admBranch" placeholder="Main / SUB01" oninput="if(typeof refreshAdmissionRegNoField==='function')refreshAdmissionRegNoField()" /></div>
           </div>
           <div style="margin-top:10px;">
             <label>Full Address</label>
@@ -1271,6 +1273,87 @@
         <div id="examResultCard" class="card hidden"></div>
       </div>
 
+      <!-- Course-wise Notes & Exam Model Question Papers (Admin Upload + Show/Hide, Student Read View) -->
+      <div id="tab-studyMaterials" class="tab-pane hidden">
+        <h2>Course-wise Notes &amp; Exam Model Question Papers</h2>
+
+        <!-- Admin Upload & Control Card -->
+        <div id="adminMaterialFormCard" class="card" style="border-top:4px solid #1b365d;">
+          <h3 class="sub-head" id="matFormTitle">Upload Course Notes / Exam Model Question Paper (Admin Control)</h3>
+          <form id="studyMaterialForm" onsubmit="saveStudyMaterial(event)">
+            <div class="form-grid">
+              <div>
+                <label>Title *</label>
+                <input type="text" id="matTitle" placeholder="e.g. Tally Prime Chapter 1 Notes" required />
+              </div>
+              <div>
+                <label>Course *</label>
+                <select id="matCourse" required></select>
+              </div>
+              <div>
+                <label>Type *</label>
+                <select id="matType" required>
+                  <option value="Course Notes">Course Notes</option>
+                  <option value="Exam Model Question Paper">Exam Model Question Paper</option>
+                </select>
+              </div>
+              <div>
+                <label>Visibility for Students *</label>
+                <select id="matVisible">
+                  <option value="true">Show (Visible to Students)</option>
+                  <option value="false">Hide (Admin Only)</option>
+                </select>
+              </div>
+              <div>
+                <label>Upload File (PDF / Image / TXT)</label>
+                <input type="file" id="matFile" accept=".pdf,image/*,.txt,.doc,.docx" />
+              </div>
+              <div>
+                <label>Or Paste Link (Google Drive / PDF URL)</label>
+                <input type="text" id="matUrl" placeholder="https://..." />
+              </div>
+            </div>
+            <div style="margin-top:10px;">
+              <label>Short Notes / Text Content (Optional — Students can read directly)</label>
+              <textarea id="matDesc" rows="3" class="full-width" placeholder="Type important notes, instructions, or model questions here..."></textarea>
+            </div>
+            <div class="toolbar" style="margin-top:12px;">
+              <button type="submit" class="btn-primary">+ Upload &amp; Save Material</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Filter & List (Admin Manage + Student Read View) -->
+        <div class="card">
+          <div class="toolbar">
+            <select id="matFilterCourse" onchange="renderStudyMaterials()">
+              <option value="">All Courses</option>
+            </select>
+            <select id="matFilterType" onchange="renderStudyMaterials()">
+              <option value="">All Types</option>
+              <option value="Course Notes">Course Notes</option>
+              <option value="Exam Model Question Paper">Exam Model Question Paper</option>
+            </select>
+            <input type="text" id="matSearch" placeholder="Search title, course..." oninput="renderStudyMaterials()" style="min-width:220px;" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Course</th>
+                  <th>Type</th>
+                  <th>Title</th>
+                  <th>Visibility</th>
+                  <th>Read / Action</th>
+                </tr>
+              </thead>
+              <tbody id="studyMaterialsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
 
       <div id="tab-branchTeachers" class="tab-pane hidden">
         <h2>Branch Teachers Management (Admin Control)</h2>
@@ -1482,6 +1565,16 @@
       <span class="close-btn" onclick="closeGpsPhotoModal()">&times;</span>
       <h3 id="gpsPhotoModalTitle" style="margin-bottom:10px;color:#1b365d;">Attendance Photo &amp; GPS</h3>
       <div id="gpsPhotoModalBody" style="text-align:center;"></div>
+    </div>
+  </div>
+
+  <!-- Study Material Reader Modal (Read Notes & Model Question Papers) -->
+  <div id="materialReaderModal" class="modal hidden" onclick="if(event.target===this)closeMaterialReaderModal()">
+    <div class="modal-card" style="max-width:860px;width:96%;max-height:92vh;overflow-y:auto;">
+      <span class="close-btn" onclick="closeMaterialReaderModal()">&times;</span>
+      <h3 id="matReaderTitle" style="color:#1b365d;margin-bottom:4px;">Study Material</h3>
+      <p id="matReaderMeta" class="hint" style="margin-top:0;margin-bottom:12px;"></p>
+      <div id="matReaderBody" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:12px;min-height:180px;"></div>
     </div>
   </div>
 

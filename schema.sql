@@ -62,3 +62,10 @@ CREATE POLICY "Public read portal settings" ON portal_settings FOR SELECT USING 
 
 DROP POLICY IF EXISTS "Admin upsert portal settings" ON portal_settings;
 CREATE POLICY "Admin upsert portal settings" ON portal_settings FOR ALL USING (true) WITH CHECK (true);
+
+
+-- Enable Supabase Realtime for live sync between Branch & Admin logins
+ALTER PUBLICATION supabase_realtime ADD TABLE students;
+ALTER PUBLICATION supabase_realtime ADD TABLE portal_settings;
+ALTER PUBLICATION supabase_realtime ADD TABLE branch_teachers;
+ALTER PUBLICATION supabase_realtime ADD TABLE gps_attendance_logs;

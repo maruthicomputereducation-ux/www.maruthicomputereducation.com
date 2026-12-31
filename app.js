@@ -34,6 +34,7 @@ const TAB_LABELS = {
   certificate: "Certificate",
   examBuilder: "Online Exam Setup (Admin)",
   onlineExam: "Online Exam Login",
+  studyMaterials: "Notes & Model Papers",
   branchTeachers: "Branch Teachers",
   accessControl: "Logins, Logo & Show/Hide",
   settings: "Supabase / Cloud Sync"
@@ -43,17 +44,17 @@ const DEFAULT_VISIBILITY = {
   subbranch: {
     overview: false, homeCms: false, admission: true, students: true, attendance: true, marks: true,
     courses: true, fees: true, expenses: false, idcard: true, markscard: true, certificate: true,
-    examBuilder: true, onlineExam: true, branchTeachers: true, accessControl: false, settings: true
+    examBuilder: true, onlineExam: true, studyMaterials: true, branchTeachers: true, accessControl: false, settings: true
   },
   staff: {
     overview: true, homeCms: false, admission: false, students: true, attendance: true, marks: true,
     courses: false, fees: false, expenses: false, idcard: true, markscard: true, certificate: false,
-    examBuilder: false, onlineExam: true, branchTeachers: false, accessControl: false, settings: false
+    examBuilder: false, onlineExam: true, studyMaterials: true, branchTeachers: false, accessControl: false, settings: false
   },
   student: {
     overview: true, homeCms: false, admission: false, students: false, attendance: false, marks: false,
     courses: false, fees: false, expenses: false, idcard: true, markscard: true, certificate: true,
-    examBuilder: false, onlineExam: true, branchTeachers: false, accessControl: false, settings: false
+    examBuilder: false, onlineExam: true, studyMaterials: true, branchTeachers: false, accessControl: false, settings: false
   }
 };
 
@@ -3235,192 +3236,504 @@ deleteStudent = async function (regNo) {
 
   setTimeout(() => { isDeletingStudent = false; }, 1200);
 };
-// ---------- Immediate Online Sync Fix: Branch Fees Remittances ----------
-function normalizeBranchKey(val) {
-  return String(val || "")
-    .replace(/^branch\s*\(/i, "")
-    .replace(/\)$/i, "")
-    .trim()
-    .toUpperCase();
+
+// =========================================================================
+// ADDED UPDATES: Auto Unique Register No + Manual App No + Fast Live Fee Sync
+// =========================================================================
+function generateUniqueRegNo(branchCode = "MAIN") {
+  const year = new Date().getFullYear();
+  const cleanBranch = String(branchCode || "MAIN").trim().toUpperCase().replace(/[^A-Z0-9]/g, "") || "MAIN";
+  const prefix = cleanBranch === "MAIN" ? `MC${year}` : `${cleanBranch}${year}`;
+
+  const existingNums = (students || [])
+    .map(s => String(s.regNo || "").toUpperCase())
+    .filter(r => r.startsWith(prefix))
+    .map(r => parseInt(r.slice(prefix.length), 10))
+    .filter(n => !Number.isNaN(n));
+
+  let nextSeq = (existingNums.length ? Math.max(...existingNums) : 0) + 1;
+  let candidate = `${prefix}${String(nextSeq).padStart(4, "0")}`;
+
+  const used = new Set((students || []).map(s => String(s.regNo || "").trim().toUpperCase()));
+  while (used.has(candidate)) {
+    nextSeq += 1;
+    candidate = `${prefix}${String(nextSeq).padStart(4, "0")}`;
+  }
+  return candidate;
 }
 
-function isRemittanceForCurrentBranch(rem, user) {
-  if (!user) return true;
-  if (user.role === "admin" || user.role === "staff") return true;
-  const userCode = normalizeBranchKey(user.branchCode);
-  const userName = normalizeBranchKey(user.name);
-  const remCode = normalizeBranchKey(rem.branchCode);
-  const remBranch = normalizeBranchKey(rem.branch);
-
-  if (userCode && (remCode === userCode || remBranch === userCode || remBranch.includes(userCode))) {
-    return true;
-  }
-  if (userName && (remBranch === userName || remCode === userName)) {
-    return true;
-  }
-  return false;
+function refreshAdmissionRegNoField() {
+  const regEl = document.getElementById("admReg");
+  if (!regEl) return;
+  const branchVal = (currentUser && currentUser.role === "subbranch")
+    ? (currentUser.branchCode || "SUB01")
+    : ((document.getElementById("admBranch") && document.getElementById("admBranch").value) || "MAIN");
+  regEl.value = generateUniqueRegNo(branchVal);
 }
 
+// Override submitAdmission to enforce Manual Application No & Auto Unique Register No
+submitAdmission = async function (e) {
+  e.preventDefault();
+  const photo = await fileToDataUrl(document.getElementById("admPhoto"));
+  const docId = await fileToDataUrl(document.getElementById("admDocId"));
+  const docEdu = await fileToDataUrl(document.getElementById("admDocEdu"));
+
+  const branchCode = (currentUser && currentUser.role === "subbranch")
+    ? (currentUser.branchCode || "SUB01").trim().toUpperCase()
+    : ((document.getElementById("admBranch") && document.getElementById("admBranch").value.trim()) || "Main");
+
+  const appNoEl = document.getElementById("admAppNo");
+  const appNo = appNoEl ? appNoEl.value.trim() : "";
+  if (!appNo) return alert("Please enter Application No (Manual).");
+
+  const uniqueRegNo = generateUniqueRegNo(branchCode);
+  const regEl = document.getElementById("admReg");
+  if (regEl) regEl.value = uniqueRegNo;
+
+  const newStudent = {
+    applicationNo: appNo,
+    regNo: uniqueRegNo,
+    name: document.getElementById("admName").value.trim(),
+    fatherName: document.getElementById("admFather").value.trim(),
+    motherName: document.getElementById("admMother").value.trim(),
+    dob: document.getElementById("admDob").value,
+    gender: document.getElementById("admGender").value,
+    phone: document.getElementById("admPhone").value.trim(),
+    email: document.getElementById("admEmail").value.trim(),
+    qualification: document.getElementById("admQual").value.trim(),
+    aadhaar: document.getElementById("admAadhaar").value.trim(),
+    branch: branchCode,
+    address: document.getElementById("admAddress").value.trim(),
+    course: document.getElementById("admCourse").value,
+    batch: document.getElementById("admBatch").value.trim() || "Regular",
+    admissionDate: document.getElementById("admDate").value,
+    totalFee: Number(document.getElementById("admFee").value),
+    paidFee: Number(document.getElementById("admPaid").value || 0),
+    examStatus: "Not Appeared",
+    courseStatus: "Pursuing",
+    marksCardStatus: "Not Issued",
+    issueDate: "",
+    customPassword: "",
+    marks: { sub1: 0, sub2: 0, sub3: 0, sub4: 0 },
+    photo, docId, docEdu
+  };
+
+  students.push(newStudent);
+  saveLocal();
+
+  const sb = (typeof getActiveSupabase === "function")
+    ? getActiveSupabase()
+    : ((typeof getSbForSync === "function") ? getSbForSync() : supabaseClient);
+  if (sb) {
+    try {
+      const { error } = await sb.from("students").upsert({
+        reg_no: newStudent.regNo,
+        name: newStudent.name,
+        father_name: newStudent.fatherName,
+        course: newStudent.course,
+        phone: newStudent.phone,
+        total_fee: newStudent.totalFee,
+        paid_fee: newStudent.paidFee,
+        exam_status: newStudent.examStatus,
+        course_status: newStudent.courseStatus,
+        marks_card_status: newStudent.marksCardStatus,
+        data_json: newStudent
+      });
+      if (error) console.error("Student cloud sync error:", error.message);
+    } catch (err) {
+      console.error("Student cloud sync exception:", err);
+    }
+  }
+
+  e.target.reset();
+  if (currentUser && currentUser.role === "subbranch" && document.getElementById("admBranch")) {
+    document.getElementById("admBranch").value = currentUser.branchCode || "";
+  }
+  refreshAdmissionRegNoField();
+  renderAll();
+  const idSel = document.getElementById("idStudentSelect");
+  if (idSel) idSel.value = newStudent.regNo;
+  renderIdCard();
+  jumpTab("idcard");
+  alert(`Admission completed!\nApplication No: ${appNo}\nAuto Register No: ${uniqueRegNo}`);
+};
+
+// Keep Auto Register No refreshed when opening admission tab or logging in
+const _origShowTabPatch = showTab;
+showTab = function (tabId, btn) {
+  _origShowTabPatch(tabId, btn);
+  if (tabId === "admission") {
+    refreshAdmissionRegNoField();
+  }
+};
+
+// Push fee remittances immediately to Supabase
 async function pushFeeRemittancesToSupabase() {
   const sb = (typeof getActiveSupabase === "function")
     ? getActiveSupabase()
     : ((typeof getSbForSync === "function") ? getSbForSync() : supabaseClient);
   if (!sb) return;
-
   try {
     const { error } = await sb.from("portal_settings").upsert({
       key: "fee_remittances_v5",
       value_json: feeRemittances,
       updated_at: new Date().toISOString()
     });
-    if (error) console.error("Remittance sync error:", error.message);
+    if (error) console.error("Fee remittance sync error:", error.message);
   } catch (err) {
-    console.error("Remittance upsert failed:", err);
+    console.error("Fee remittance sync exception:", err);
   }
 }
 
-async function pullFeeRemittancesAndStudentsLive() {
-  const sb = (typeof getActiveSupabase === "function")
-    ? getActiveSupabase()
-    : ((typeof getSbForSync === "function") ? getSbForSync() : supabaseClient);
-  if (!sb) return;
-
-  try {
-    const [remRes, stRes] = await Promise.all([
-      sb.from("portal_settings").select("value_json, updated_at").eq("key", "fee_remittances_v5").maybeSingle(),
-      sb.from("students").select("data_json")
-    ]);
-
-    let changed = false;
-
-    if (!remRes.error && remRes.data && Array.isArray(remRes.data.value_json)) {
-      const remoteList = remRes.data.value_json;
-      const localJson = JSON.stringify(feeRemittances || []);
-      const remoteJson = JSON.stringify(remoteList);
-      if (localJson !== remoteJson) {
-        feeRemittances = remoteList;
-        saveRemittancesLocal();
-        changed = true;
-      }
-    }
-
-    if (!stRes.error && Array.isArray(stRes.data) && stRes.data.length) {
-      const remoteStudents = stRes.data.map(x => x.data_json).filter(Boolean);
-      const filtered = (typeof filterOutDeletedStudents === "function")
-        ? filterOutDeletedStudents(remoteStudents)
-        : remoteStudents;
-      if (filtered.length) {
-        students = filtered;
-        saveLocal();
-        changed = true;
-      }
-    }
-
-    if (changed && currentUser) {
-      renderStats();
-      renderStudents();
-      renderFees();
-      renderFeeRemittances();
-    }
-  } catch (err) {
-    console.warn("Live remittance pull failed:", err);
-  }
-}
-
-// Override submitBranchFeeRemittance to also push immediately to Supabase
-const _origSubmitBranchFeeRemittance = submitBranchFeeRemittance;
+// Override submitBranchFeeRemittance for immediate Supabase sync
 submitBranchFeeRemittance = async function (e) {
-  await _origSubmitBranchFeeRemittance(e);
+  e.preventDefault();
+  if (!currentUser) return alert("Please login first.");
+  const regNo = document.getElementById("remitStudentSelect").value;
+  const st = students.find(x => x.regNo === regNo);
+  const amount = Number(document.getElementById("remitAmount").value || 0);
+  const billNo = document.getElementById("remitBillNo").value.trim();
+  const date = document.getElementById("remitDate").value || new Date().toISOString().slice(0, 10);
+  const remarks = document.getElementById("remitRemarks").value.trim();
+  const fileInput = document.getElementById("remitBillFile");
+  const file = fileInput.files && fileInput.files[0];
+
+  if (!st || amount <= 0 || !billNo || !file) return alert("Please select student, amount, bill no, and upload bill file.");
+
+  const billDataUrl = await fileToDataUrl(fileInput);
+  const branchName = currentUser.role === "subbranch" ? currentUser.name : (st.branch || "Branch");
+
+  const entry = {
+    id: "REM_" + Date.now(), date, branch: branchName,
+    branchCode: currentUser.role === "subbranch" ? currentUser.branchCode : (st.branch || "SUB01"),
+    regNo: st.regNo, studentName: st.name, course: st.course, billNo, amount, remarks,
+    billFileName: file.name, billFileType: file.type || "application/octet-stream",
+    billDataUrl, status: "Sent to Admin", sentAt: new Date().toISOString(), receivedAt: ""
+  };
+
+  feeRemittances.unshift(entry);
+  saveRemittancesLocal();
   await pushFeeRemittancesToSupabase();
-  await pullFeeRemittancesAndStudentsLive();
+
+  e.target.reset();
+  populateRemitStudentSelect();
+  renderFeeRemittances();
+  alert(`Bill ${billNo} (₹${amount}) sent live to Admin Login!`);
 };
 
-// Override markRemittanceReceived to sync BOTH remittance status AND student paidFee to Supabase
+// Override markRemittanceReceived for immediate Supabase sync of both remittances & student paidFee
 markRemittanceReceived = async function (id) {
-  if (!currentUser || currentUser.role !== "admin") {
-    return alert("Only Admin can mark remittances as received.");
-  }
   const item = feeRemittances.find(r => r.id === id);
   if (!item) return;
-
   item.status = "Admin Received";
   item.receivedAt = new Date().toLocaleString("en-IN");
 
-  let updatedStudent = null;
+  const sb = (typeof getActiveSupabase === "function")
+    ? getActiveSupabase()
+    : ((typeof getSbForSync === "function") ? getSbForSync() : supabaseClient);
+
   if (!item.feeCredited) {
-    const st = students.find(s => String(s.regNo).toLowerCase() === String(item.regNo).toLowerCase());
+    const st = students.find(s => String(s.regNo).toUpperCase() === String(item.regNo).toUpperCase());
     if (st) {
       st.paidFee = Number(st.paidFee || 0) + Number(item.amount || 0);
       item.feeCredited = true;
-      updatedStudent = st;
       saveLocal();
+      if (sb) {
+        try {
+          await sb.from("students").upsert({
+            reg_no: st.regNo, name: st.name, father_name: st.fatherName,
+            course: st.course, phone: st.phone, total_fee: st.totalFee,
+            paid_fee: st.paidFee, exam_status: st.examStatus,
+            course_status: st.courseStatus, marks_card_status: st.marksCardStatus,
+            data_json: st
+          });
+        } catch (_) {}
+      }
     }
   }
 
   saveRemittancesLocal();
+  await pushFeeRemittancesToSupabase();
   renderAll();
-  renderFeeRemittances();
+  alert(`Marked Bill ${item.billNo} as Admin Received!`);
+};
 
+// Fast Live Sync Polling Fallback (every 3s while ERP is open)
+setInterval(() => {
+  if (currentUser && typeof scheduleRealtimeRefresh === "function") {
+    scheduleRealtimeRefresh();
+  }
+}, 3000);
+
+
+// =========================================================================
+// ADDED MODULE: Course-wise Notes & Exam Model Question Papers
+// Admin: Upload, Show/Hide toggle, Delete | Student: Read-only view
+// =========================================================================
+let studyMaterials = JSON.parse(localStorage.getItem("mcec_v5_study_materials")) || [];
+
+function saveStudyMaterialsLocal() {
+  try {
+    localStorage.setItem("mcec_v5_study_materials", JSON.stringify(studyMaterials));
+  } catch (err) {
+    console.warn("localStorage quota exceeded for studyMaterials:", err);
+  }
+}
+
+async function pushStudyMaterialsToSupabase() {
   const sb = (typeof getActiveSupabase === "function")
     ? getActiveSupabase()
     : ((typeof getSbForSync === "function") ? getSbForSync() : supabaseClient);
+  if (!sb) return;
+  try {
+    await sb.from("portal_settings").upsert({
+      key: "study_materials_v5",
+      value_json: studyMaterials,
+      updated_at: new Date().toISOString()
+    });
+  } catch (err) {
+    console.warn("Supabase study_materials_v5 save error:", err);
+  }
+}
 
-  if (sb) {
-    await pushFeeRemittancesToSupabase();
-    if (updatedStudent) {
-      try {
-        await sb.from("students").upsert({
-          reg_no: updatedStudent.regNo,
-          name: updatedStudent.name,
-          father_name: updatedStudent.fatherName,
-          course: updatedStudent.course,
-          phone: updatedStudent.phone,
-          total_fee: updatedStudent.totalFee,
-          paid_fee: updatedStudent.paidFee,
-          exam_status: updatedStudent.examStatus,
-          course_status: updatedStudent.courseStatus,
-          marks_card_status: updatedStudent.marksCardStatus,
-          data_json: updatedStudent
-        });
-      } catch (err) {
-        console.error("Student fee sync error:", err);
+async function fetchStudyMaterialsFromSupabase() {
+  const sb = (typeof getActiveSupabase === "function")
+    ? getActiveSupabase()
+    : ((typeof getSbForSync === "function") ? getSbForSync() : supabaseClient);
+  if (!sb) return;
+  try {
+    const { data, error } = await sb
+      .from("portal_settings")
+      .select("value_json")
+      .eq("key", "study_materials_v5")
+      .single();
+    if (!error && data && Array.isArray(data.value_json)) {
+      studyMaterials = data.value_json;
+      saveStudyMaterialsLocal();
+      renderStudyMaterials();
+    }
+  } catch (_) {}
+}
+
+function populateMaterialCourseSelects() {
+  const list = (typeof courses !== "undefined" && Array.isArray(courses)) ? courses : [];
+  const formSel = document.getElementById("matCourse");
+  const filterSel = document.getElementById("matFilterCourse");
+
+  if (formSel) {
+    const cur = formSel.value;
+    formSel.innerHTML = list.map(c =>
+      `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`
+    ).join("");
+    if (cur && list.some(c => c.name === cur)) formSel.value = cur;
+  }
+
+  if (filterSel) {
+    const curF = filterSel.value;
+    filterSel.innerHTML = `<option value="">All Courses</option>` + list.map(c =>
+      `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`
+    ).join("");
+    if (curF) filterSel.value = curF;
+  }
+}
+
+async function saveStudyMaterial(e) {
+  e.preventDefault();
+  if (!currentUser || currentUser.role !== "admin") {
+    return alert("Only Admin can upload Notes & Model Question Papers.");
+  }
+
+  const title = document.getElementById("matTitle").value.trim();
+  const course = document.getElementById("matCourse").value;
+  const type = document.getElementById("matType").value;
+  const visible = document.getElementById("matVisible").value === "true";
+  const description = document.getElementById("matDesc").value.trim();
+  const urlInput = document.getElementById("matUrl").value.trim();
+  const fileEl = document.getElementById("matFile");
+  const file = fileEl && fileEl.files && fileEl.files[0];
+
+  if (!title || !course) return alert("Please enter Title and select Course.");
+
+  let fileUrl = urlInput;
+  let fileName = "";
+  let fileType = "";
+
+  if (file) {
+    fileName = file.name;
+    fileType = file.type || "application/octet-stream";
+    if (typeof uploadCmsFileToStorage === "function") {
+      const uploadedUrl = await uploadCmsFileToStorage(file, "study-materials");
+      if (uploadedUrl) {
+        fileUrl = uploadedUrl;
+      } else {
+        fileUrl = await fileToDataUrl(fileEl);
       }
+    } else {
+      fileUrl = await fileToDataUrl(fileEl);
     }
   }
 
-  alert(`Marked Bill ${item.billNo} as Admin Received & synced online!`);
-};
-
-// Override renderFeeRemittances so Branch History matches by branchCode OR branch name
-const _origRenderFeeRemittances = renderFeeRemittances;
-renderFeeRemittances = function () {
-  _origRenderFeeRemittances();
-  const bBody = document.getElementById("branchFeeHistoryBody");
-  if (bBody && currentUser && currentUser.role === "subbranch") {
-    const myRows = feeRemittances.filter(r => isRemittanceForCurrentBranch(r, currentUser));
-    bBody.innerHTML = myRows.length ? myRows.map(r => {
-      const isRecv = r.status === "Admin Received";
-      const billBtn = r.billDataUrl
-        ? `<button class="btn-secondary btn-sm" onclick="openBillModal('${escapeHtml(r.id)}')">View Bill</button>`
-        : "-";
-      return `<tr>
-        <td>${escapeHtml(r.date)}</td>
-        <td>${escapeHtml(r.studentName)} (${escapeHtml(r.regNo)})</td>
-        <td><b>${escapeHtml(r.billNo)}</b></td>
-        <td><b>₹${Number(r.amount || 0).toLocaleString("en-IN")}</b></td>
-        <td>${billBtn}</td>
-        <td><span class="pill ${isRecv ? "pill-green" : "pill-amber"}">${escapeHtml(r.status)}</span></td>
-        <td>${escapeHtml(r.receivedAt || "-")}</td>
-      </tr>`;
-    }).join("") : `<tr><td colspan="7" style="text-align:center;color:#64748b;">No remittances sent yet.</td></tr>`;
+  if (!fileUrl && !description) {
+    return alert("Please upload a file, paste a link, or type short notes content.");
   }
-};
 
-// Immediate pull on login + every 5s when logged in (Realtime backup)
-setInterval(() => {
-  if (currentUser && !document.hidden) {
-    pullFeeRemittancesAndStudentsLive();
+  const entry = {
+    id: "MAT_" + Date.now(),
+    date: new Date().toISOString().slice(0, 10),
+    title,
+    course,
+    type,
+    visible,
+    description,
+    fileUrl,
+    fileName,
+    fileType
+  };
+
+  studyMaterials.unshift(entry);
+  saveStudyMaterialsLocal();
+  await pushStudyMaterialsToSupabase();
+
+  e.target.reset();
+  renderStudyMaterials();
+  alert(`"${title}" uploaded! Status: ${visible ? "SHOW (Visible to Students)" : "HIDE (Admin Only)"}`);
+}
+
+async function toggleMaterialVisibility(id) {
+  if (!currentUser || currentUser.role !== "admin") return;
+  const item = studyMaterials.find(x => x.id === id);
+  if (!item) return;
+  item.visible = !item.visible;
+  saveStudyMaterialsLocal();
+  await pushStudyMaterialsToSupabase();
+  renderStudyMaterials();
+}
+
+async function deleteStudyMaterial(id) {
+  if (!currentUser || currentUser.role !== "admin") return;
+  if (!confirm("Delete this study material permanently?")) return;
+  studyMaterials = studyMaterials.filter(x => x.id !== id);
+  saveStudyMaterialsLocal();
+  await pushStudyMaterialsToSupabase();
+  renderStudyMaterials();
+}
+
+function openMaterialReader(id) {
+  const item = studyMaterials.find(x => x.id === id);
+  if (!item) return;
+  if (currentUser && currentUser.role === "student" && !item.visible) {
+    return alert("This material is currently hidden by Admin.");
   }
-}, 5000);
 
-pullFeeRemittancesAndStudentsLive();
+  const modal = document.getElementById("materialReaderModal");
+  const titleEl = document.getElementById("matReaderTitle");
+  const metaEl = document.getElementById("matReaderMeta");
+  const bodyEl = document.getElementById("matReaderBody");
+
+  titleEl.textContent = item.title;
+  metaEl.textContent = `Course: ${item.course} • Type: ${item.type} • Date: ${item.date}`;
+
+  let html = "";
+  if (item.description) {
+    html += `<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:12px;white-space:pre-wrap;line-height:1.6;font-size:14px;">${escapeHtml(item.description)}</div>`;
+  }
+
+  if (item.fileUrl) {
+    const lowerUrl = item.fileUrl.toLowerCase();
+    const isImg = (item.fileType || "").startsWith("image/") || item.fileUrl.startsWith("data:image/") || /\.(png|jpe?g|webp|gif)(\?|$)/.test(lowerUrl);
+    const isPdf = (item.fileType || "") === "application/pdf" || item.fileUrl.startsWith("data:application/pdf") || /\.pdf(\?|$)/.test(lowerUrl);
+
+    if (isImg) {
+      html += `<div style="text-align:center;"><img src="${escapeHtml(item.fileUrl)}" style="max-width:100%;border-radius:6px;border:1px solid #cbd5e1;" /></div>`;
+    } else if (isPdf) {
+      html += `<iframe src="${escapeHtml(item.fileUrl)}" style="width:100%;height:68vh;border:1px solid #cbd5e1;border-radius:6px;background:#fff;"></iframe>`;
+    } else {
+      html += `<div style="text-align:center;padding:18px;">
+        <p style="margin-bottom:10px;font-weight:600;">${escapeHtml(item.fileName || "Attached Document")}</p>
+        <a href="${escapeHtml(item.fileUrl)}" target="_blank" rel="noopener" class="btn-primary">Open / Read Document</a>
+      </div>`;
+    }
+  }
+
+  if (!html) {
+    html = `<p class="hint">No readable content attached.</p>`;
+  }
+
+  bodyEl.innerHTML = html;
+  modal.classList.remove("hidden");
+}
+
+function closeMaterialReaderModal() {
+  const modal = document.getElementById("materialReaderModal");
+  if (modal) modal.classList.add("hidden");
+}
+
+function renderStudyMaterials() {
+  populateMaterialCourseSelects();
+  const isAdmin = currentUser && currentUser.role === "admin";
+  const formCard = document.getElementById("adminMaterialFormCard");
+  if (formCard) formCard.classList.toggle("hidden", !isAdmin);
+
+  const tbody = document.getElementById("studyMaterialsBody");
+  if (!tbody) return;
+
+  const filterCourse = (document.getElementById("matFilterCourse") || {}).value || "";
+  const filterType = (document.getElementById("matFilterType") || {}).value || "";
+  const q = ((document.getElementById("matSearch") || {}).value || "").toLowerCase();
+
+  const rows = (studyMaterials || []).filter(item => {
+    if (!isAdmin && !item.visible) return false;
+    const mCourse = !filterCourse || item.course === filterCourse;
+    const mType = !filterType || item.type === filterType;
+    const mQ = !q ||
+      String(item.title || "").toLowerCase().includes(q) ||
+      String(item.course || "").toLowerCase().includes(q) ||
+      String(item.type || "").toLowerCase().includes(q);
+    return mCourse && mType && mQ;
+  });
+
+  tbody.innerHTML = rows.length ? rows.map(item => {
+    const typeCls = item.type === "Course Notes" ? "pill-green" : "pill-amber";
+    const visBadge = item.visible
+      ? `<span class="pill pill-green">Show</span>`
+      : `<span class="pill pill-red">Hidden</span>`;
+    const adminBtns = isAdmin
+      ? `<button class="btn-secondary btn-sm" onclick="toggleMaterialVisibility('${escapeHtml(item.id)}')">${item.visible ? "Hide" : "Show"}</button>
+         <button class="btn-danger btn-sm" onclick="deleteStudyMaterial('${escapeHtml(item.id)}')">Del</button>`
+      : "";
+    return `<tr>
+      <td>${escapeHtml(item.date)}</td>
+      <td><b>${escapeHtml(item.course)}</b></td>
+      <td><span class="pill ${typeCls}">${escapeHtml(item.type)}</span></td>
+      <td><b>${escapeHtml(item.title)}</b></td>
+      <td>${visBadge}</td>
+      <td style="white-space:nowrap;">
+        <button class="btn-primary btn-sm" onclick="openMaterialReader('${escapeHtml(item.id)}')">Read</button>
+        ${adminBtns}
+      </td>
+    </tr>`;
+  }).join("") : `<tr><td colspan="6" style="text-align:center;color:#64748b;">No Notes or Model Question Papers available yet.</td></tr>`;
+}
+
+// Hook into renderAll & tab switch
+if (typeof renderAll === "function") {
+  const _origRenderAllMat = renderAll;
+  renderAll = function () {
+    _origRenderAllMat();
+    renderStudyMaterials();
+  };
+}
+
+if (typeof showTab === "function") {
+  const _origShowTabMat = showTab;
+  showTab = function (tabId, btn) {
+    _origShowTabMat(tabId, btn);
+    if (tabId === "studyMaterials") {
+      renderStudyMaterials();
+      fetchStudyMaterialsFromSupabase();
+    }
+  };
+}
+
+// Initial fetch from Supabase
+fetchStudyMaterialsFromSupabase();
