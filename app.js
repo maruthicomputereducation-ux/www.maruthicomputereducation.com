@@ -3567,3 +3567,181 @@ saveExpensesLocal = function () {
     }).then(() => {});
   }
 };
+
+// =========================================================================
+// ADMIN DIRECT COURSE FEES RECEIVE (Inside Admin Login -> Fees Status)
+// =========================================================================
+let adminFeeReceipts = JSON.parse(localStorage.getItem("mcec_v5_admin_fee_receipts")) || [];
+
+function saveAdminFeeReceiptsLocal() {
+  localStorage.setItem("mcec_v5_admin_fee_receipts", JSON.stringify(adminFeeReceipts));
+  const sb = (typeof getActiveSupabase === "function") ? getActiveSupabase() : supabaseClient;
+  if (sb) {
+    sb.from("portal_settings").upsert({
+      key: "admin_fee_receipts_v5",
+      value_json: adminFeeReceipts,
+      updated_at: new Date().toISOString()
+    }).then(() => {});
+  }
+}
+
+function populateAdminFeeStudentSelect() {
+  const sel = document.getElementById("adminFeeStudentSelect");
+  if (!sel) return;
+  const prevVal = sel.value;
+  sel.innerHTML = (students || []).map(s => {
+    const bal = Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0));
+    return `<option value="${escapeHtml(s.regNo)}">${escapeHtml(s.regNo)} - ${escapeHtml(s.name)} (${escapeHtml(s.course)}) [Bal: ₹${bal.toLocaleString("en-IN")}]</option>`;
+  }).join("");
+  if (prevVal && (students || []).some(s => s.regNo === prevVal)) {
+    sel.value = prevVal;
+  }
+  const dt = document.getElementById("adminFeeDate");
+  if (dt && !dt.value) dt.value = new Date().toISOString().slice(0, 10);
+  onAdminFeeStudentChange();
+}
+
+function onAdminFeeStudentChange() {
+  const sel = document.getElementById("adminFeeStudentSelect");
+  const reg = sel ? sel.value : "";
+  const s = (students || []).find(x => String(x.regNo).toLowerCase() === String(reg).toLowerCase());
+  const totalEl = document.getElementById("adminFeeTotalDisplay");
+  const paidEl = document.getElementById("adminFeePaidDisplay");
+  const balEl = document.getElementById("adminFeeBalanceDisplay");
+  const amtEl = document.getElementById("adminFeeAmount");
+  if (!s) {
+    if (totalEl) totalEl.value = "₹0";
+    if (paidEl) paidEl.value = "₹0";
+    if (balEl) balEl.value = "₹0";
+    return;
+  }
+  const total = Number(s.totalFee || 0);
+  const paid = Number(s.paidFee || 0);
+  const bal = Math.max(0, total - paid);
+  if (totalEl) totalEl.value = "₹" + total.toLocaleString("en-IN");
+  if (paidEl) paidEl.value = "₹" + paid.toLocaleString("en-IN");
+  if (balEl) balEl.value = "₹" + bal.toLocaleString("en-IN");
+  if (amtEl && (!amtEl.value || Number(amtEl.value) <= 0)) {
+    amtEl.value = bal > 0 ? bal : "";
+  }
+}
+
+async function submitAdminDirectFeeReceive(e) {
+  e.preventDefault();
+  if (!currentUser || currentUser.role !== "admin") {
+    return alert("Only Admin can receive direct course fees.");
+  }
+  const regNo = document.getElementById("adminFeeStudentSelect").value;
+  const st = (students || []).find(x => String(x.regNo).toLowerCase() === String(regNo).toLowerCase());
+  if (!st) return alert("Please select a valid student.");
+
+  const amount = Number(document.getElementById("adminFeeAmount").value || 0);
+  if (!amount || isNaN(amount) || amount <= 0) {
+    return alert("Please enter a valid fee amount.");
+  }
+  const date = document.getElementById("adminFeeDate").value || new Date().toISOString().slice(0, 10);
+  const mode = document.getElementById("adminFeeMode").value || "Cash";
+  const receiptNo = (document.getElementById("adminFeeReceiptNo").value || "").trim() || ("RCPT-" + Date.now().toString().slice(-6));
+  const remarks = (document.getElementById("adminFeeRemarks").value || "").trim();
+
+  st.paidFee = Number(st.paidFee || 0) + amount;
+  saveLocal();
+
+  const receipt = {
+    id: "ARCP_" + Date.now(),
+    date,
+    receiptNo,
+    regNo: st.regNo,
+    studentName: st.name,
+    course: st.course,
+    mode,
+    amount,
+    remarks,
+    receivedAt: new Date().toISOString()
+  };
+  adminFeeReceipts.unshift(receipt);
+  saveAdminFeeReceiptsLocal();
+
+  const sb = (typeof getActiveSupabase === "function") ? getActiveSupabase() : supabaseClient;
+  if (sb) {
+    try {
+      await sb.from("students").upsert({
+        reg_no: st.regNo,
+        name: st.name,
+        father_name: st.fatherName,
+        course: st.course,
+        phone: st.phone,
+        total_fee: st.totalFee,
+        paid_fee: st.paidFee,
+        exam_status: st.examStatus,
+        course_status: st.courseStatus,
+        marks_card_status: st.marksCardStatus,
+        data_json: st
+      });
+    } catch (err) {
+      console.error("Supabase direct fee sync error:", err);
+    }
+  }
+
+  document.getElementById("adminFeeAmount").value = "";
+  document.getElementById("adminFeeReceiptNo").value = "";
+  document.getElementById("adminFeeRemarks").value = "";
+  renderAll();
+  if (typeof showGreenSuccessBox === "function") {
+    showGreenSuccessBox(`Course Fees ₹${amount.toLocaleString("en-IN")} received from ${st.name} (${st.regNo})! Receipt: ${receiptNo}`);
+  } else {
+    alert(`Course Fees ₹${amount.toLocaleString("en-IN")} received from ${st.name} (${st.regNo})!`);
+  }
+}
+
+function renderAdminDirectFeeSection() {
+  const isAdmin = currentUser && currentUser.role === "admin";
+  const card = document.getElementById("adminDirectFeeReceiveCard");
+  const histCard = document.getElementById("adminDirectFeeHistoryCard");
+  if (card) card.classList.toggle("hidden", !isAdmin);
+  if (histCard) histCard.classList.toggle("hidden", !isAdmin);
+  if (!isAdmin) return;
+
+  populateAdminFeeStudentSelect();
+
+  const tbody = document.getElementById("adminFeeReceiptsBody");
+  if (tbody) {
+    tbody.innerHTML = adminFeeReceipts.length ? adminFeeReceipts.map(r => `
+      <tr>
+        <td>${escapeHtml(r.date)}</td>
+        <td><b>${escapeHtml(r.receiptNo)}</b></td>
+        <td>${escapeHtml(r.studentName)}<br><small>${escapeHtml(r.regNo)}</small></td>
+        <td>${escapeHtml(r.course || "-")}</td>
+        <td>${escapeHtml(r.mode || "Cash")}</td>
+        <td><b>₹${Number(r.amount || 0).toLocaleString("en-IN")}</b></td>
+        <td>${escapeHtml(r.remarks || "-")}</td>
+      </tr>
+    `).join("") : `<tr><td colspan="7" style="text-align:center;color:#64748b;">No direct fee receipts recorded yet.</td></tr>`;
+  }
+}
+
+const _origRenderFeesWithAdminDirect = renderFees;
+renderFees = function () {
+  _origRenderFeesWithAdminDirect();
+  renderAdminDirectFeeSection();
+};
+
+// Sync admin_fee_receipts_v5 from Supabase on startup if available
+(async function syncAdminFeeReceiptsFromSupabase() {
+  try {
+    const sb = (typeof getActiveSupabase === "function") ? getActiveSupabase() : supabaseClient;
+    if (!sb) return;
+    const { data, error } = await sb
+      .from("portal_settings")
+      .select("value_json")
+      .eq("key", "admin_fee_receipts_v5")
+      .single();
+    if (!error && data && Array.isArray(data.value_json)) {
+      adminFeeReceipts = data.value_json;
+      localStorage.setItem("mcec_v5_admin_fee_receipts", JSON.stringify(adminFeeReceipts));
+      if (currentUser && currentUser.role === "admin") {
+        renderAdminDirectFeeSection();
+      }
+    }
+  } catch (_) {}
+})();
