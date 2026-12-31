@@ -3211,6 +3211,11 @@ deleteStudent = async function (regNo) {
       try { await pushFeeRemittancesToSupabase(); } catch (_) {}
     }
   }
+  // Immediately clear deleted student's rows from Admin Direct Course Fee Receipts History
+  if (typeof adminFeeReceipts !== "undefined" && Array.isArray(adminFeeReceipts)) {
+    adminFeeReceipts = adminFeeReceipts.filter(r => String(r.regNo || "").trim().toLowerCase() !== targetReg.toLowerCase());
+    if (typeof saveAdminFeeReceiptsLocal === "function") saveAdminFeeReceiptsLocal();
+  }
   saveLocal();
   renderAll();
 
@@ -3720,7 +3725,12 @@ function renderAdminDirectFeeSection() {
 
   const tbody = document.getElementById("adminFeeReceiptsBody");
   if (tbody) {
-    tbody.innerHTML = adminFeeReceipts.length ? adminFeeReceipts.map(r => `
+    const activeRegSet = new Set((students || []).map(s => String(s.regNo || "").trim().toLowerCase()));
+    const visibleReceipts = (adminFeeReceipts || []).filter(r => {
+      const rReg = String(r.regNo || "").trim().toLowerCase();
+      return !rReg || activeRegSet.has(rReg);
+    });
+    tbody.innerHTML = visibleReceipts.length ? visibleReceipts.map(r => `
       <tr>
         <td>${escapeHtml(r.date)}</td>
         <td><b>${escapeHtml(r.receiptNo)}</b></td>
