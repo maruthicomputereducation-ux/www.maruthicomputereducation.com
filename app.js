@@ -34,7 +34,6 @@ const TAB_LABELS = {
   certificate: "Certificate",
   examBuilder: "Online Exam Setup (Admin)",
   onlineExam: "Online Exam Login",
-  studyMaterials: "Notes & Model Papers",
   branchTeachers: "Branch Teachers",
   accessControl: "Logins, Logo & Show/Hide",
   settings: "Supabase / Cloud Sync"
@@ -44,17 +43,17 @@ const DEFAULT_VISIBILITY = {
   subbranch: {
     overview: false, homeCms: false, admission: true, students: true, attendance: true, marks: true,
     courses: true, fees: true, expenses: false, idcard: true, markscard: true, certificate: true,
-    examBuilder: true, onlineExam: true, studyMaterials: true, branchTeachers: true, accessControl: false, settings: true
+    examBuilder: true, onlineExam: true, branchTeachers: true, accessControl: false, settings: true
   },
   staff: {
     overview: true, homeCms: false, admission: false, students: true, attendance: true, marks: true,
     courses: false, fees: false, expenses: false, idcard: true, markscard: true, certificate: false,
-    examBuilder: false, onlineExam: true, studyMaterials: true, branchTeachers: false, accessControl: false, settings: false
+    examBuilder: false, onlineExam: true, branchTeachers: false, accessControl: false, settings: false
   },
   student: {
     overview: true, homeCms: false, admission: false, students: false, attendance: false, marks: false,
     courses: false, fees: false, expenses: false, idcard: true, markscard: true, certificate: true,
-    examBuilder: false, onlineExam: true, studyMaterials: true, branchTeachers: false, accessControl: false, settings: false
+    examBuilder: false, onlineExam: true, branchTeachers: false, accessControl: false, settings: false
   }
 };
 
@@ -3465,275 +3464,106 @@ setInterval(() => {
   }
 }, 3000);
 
-
 // =========================================================================
-// ADDED MODULE: Course-wise Notes & Exam Model Question Papers
-// Admin: Upload, Show/Hide toggle, Delete | Student: Read-only view
+// FAST LIVE ENTRY + IMMEDIATE GREEN BOX SUCCESS NOTIFICATION
 // =========================================================================
-let studyMaterials = JSON.parse(localStorage.getItem("mcec_v5_study_materials")) || [];
-
-function saveStudyMaterialsLocal() {
-  try {
-    localStorage.setItem("mcec_v5_study_materials", JSON.stringify(studyMaterials));
-  } catch (err) {
-    console.warn("localStorage quota exceeded for studyMaterials:", err);
+function ensureToastContainer() {
+  let c = document.getElementById("mcecToastContainer");
+  if (!c) {
+    c = document.createElement("div");
+    c.id = "mcecToastContainer";
+    document.body.appendChild(c);
   }
+  return c;
 }
 
-async function pushStudyMaterialsToSupabase() {
-  const sb = (typeof getActiveSupabase === "function")
-    ? getActiveSupabase()
-    : ((typeof getSbForSync === "function") ? getSbForSync() : supabaseClient);
-  if (!sb) return;
-  try {
-    await sb.from("portal_settings").upsert({
-      key: "study_materials_v5",
-      value_json: studyMaterials,
-      updated_at: new Date().toISOString()
+function showGreenSuccessBox(message, durationMs = 3500) {
+  showToast(message, "success", durationMs);
+}
+
+function showToast(message, type = "success", durationMs = 3500) {
+  const container = ensureToastContainer();
+  const box = document.createElement("div");
+  const icon = type === "error" ? "✖" : (type === "info" ? "ℹ" : "✔");
+  box.className = `mcec-toast mcec-toast-${type}`;
+  box.setAttribute("role", "status");
+  box.innerHTML = `<span>${icon} ${escapeHtml(String(message || ""))}</span><span class="mcec-toast-close">&times;</span>`;
+  box.onclick = () => box.remove();
+  container.appendChild(box);
+  setTimeout(() => {
+    box.style.transition = "opacity 0.25s ease";
+    box.style.opacity = "0";
+    setTimeout(() => box.remove(), 260);
+  }, durationMs);
+}
+
+// Automatically convert all alert() messages to non-blocking Green Box / Toast
+const _nativeAlert = window.alert ? window.alert.bind(window) : console.log;
+window.alert = function (msg) {
+  const text = String(msg || "");
+  const isError = /error|fail|invalid|please |only admin|not found|denied|ಸೇವ್ ಆಗಲಿಲ್ಲ|ಲೋಡ್ ಆಗಿಲ್ಲ/i.test(text);
+  showToast(text, isError ? "error" : "success", isError ? 4500 : 3500);
+};
+
+// Fast Live Fees Entry (Instant UI update + immediate Supabase sync + Green Box)
+const _origPayFeeFast = payFee;
+payFee = function (regNo) {
+  const s = students.find(x => String(x.regNo).toLowerCase() === String(regNo).toLowerCase());
+  if (!s) return showToast("Student not found!", "error");
+  const bal = Math.max(0, Number(s.totalFee || 0) - Number(s.paidFee || 0));
+  const raw = prompt(`Enter payment amount (₹) for ${s.name} (Balance: ₹${bal}):`);
+  if (raw === null) return;
+  const amt = Number(raw);
+  if (!amt || isNaN(amt) || amt <= 0) return showToast("Please enter a valid payment amount.", "error");
+
+  s.paidFee = Number(s.paidFee || 0) + amt;
+  saveLocal();
+  renderAll();
+  showGreenSuccessBox(`Fees ₹${amt.toLocaleString("en-IN")} saved successfully for ${s.name} (${s.regNo})!`);
+
+  const sb = (typeof getActiveSupabase === "function") ? getActiveSupabase() : supabaseClient;
+  if (sb) {
+    sb.from("students").upsert({
+      reg_no: s.regNo, name: s.name, father_name: s.fatherName,
+      course: s.course, phone: s.phone, total_fee: s.totalFee,
+      paid_fee: s.paidFee, exam_status: s.examStatus,
+      course_status: s.courseStatus, marks_card_status: s.marksCardStatus,
+      data_json: s
+    }).then(({ error }) => {
+      if (error) console.error("Fast fee sync error:", error.message);
     });
-  } catch (err) {
-    console.warn("Supabase study_materials_v5 save error:", err);
   }
-}
+};
 
-async function fetchStudyMaterialsFromSupabase() {
-  const sb = (typeof getActiveSupabase === "function")
-    ? getActiveSupabase()
-    : ((typeof getSbForSync === "function") ? getSbForSync() : supabaseClient);
-  if (!sb) return;
-  try {
-    const { data, error } = await sb
-      .from("portal_settings")
-      .select("value_json")
-      .eq("key", "study_materials_v5")
-      .single();
-    if (!error && data && Array.isArray(data.value_json)) {
-      studyMaterials = data.value_json;
-      saveStudyMaterialsLocal();
-      renderStudyMaterials();
-    }
-  } catch (_) {}
-}
-
-function populateMaterialCourseSelects() {
-  const list = (typeof courses !== "undefined" && Array.isArray(courses)) ? courses : [];
-  const formSel = document.getElementById("matCourse");
-  const filterSel = document.getElementById("matFilterCourse");
-
-  if (formSel) {
-    const cur = formSel.value;
-    formSel.innerHTML = list.map(c =>
-      `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`
-    ).join("");
-    if (cur && list.some(c => c.name === cur)) formSel.value = cur;
+// Fast Live Attendance Save (Instant UI + background Supabase sync)
+const _origSaveAttendanceFast = saveAttendance;
+saveAttendance = function () {
+  _origSaveAttendanceFast();
+  if (typeof pushCoreSettingsToSupabase === "function") {
+    pushCoreSettingsToSupabase();
   }
+};
 
-  if (filterSel) {
-    const curF = filterSel.value;
-    filterSel.innerHTML = `<option value="">All Courses</option>` + list.map(c =>
-      `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`
-    ).join("");
-    if (curF) filterSel.value = curF;
+// Fast Live Courses & Fees Sync
+const _origSaveCoursesFast = saveCourses;
+saveCourses = function () {
+  _origSaveCoursesFast();
+  const sb = (typeof getActiveSupabase === "function") ? getActiveSupabase() : supabaseClient;
+  if (sb) {
+    sb.from("portal_settings").upsert({
+      key: "courses_v4", value_json: courses, updated_at: new Date().toISOString()
+    }).then(() => {});
   }
-}
+};
 
-async function saveStudyMaterial(e) {
-  e.preventDefault();
-  if (!currentUser || currentUser.role !== "admin") {
-    return alert("Only Admin can upload Notes & Model Question Papers.");
+// Fast Live Expenses Sync
+const _origSaveExpensesFast = saveExpensesLocal;
+saveExpensesLocal = function () {
+  _origSaveExpensesFast();
+  const sb = (typeof getActiveSupabase === "function") ? getActiveSupabase() : supabaseClient;
+  if (sb) {
+    sb.from("portal_settings").upsert({
+      key: "expenses_v5", value_json: expenses, updated_at: new Date().toISOString()
+    }).then(() => {});
   }
-
-  const title = document.getElementById("matTitle").value.trim();
-  const course = document.getElementById("matCourse").value;
-  const type = document.getElementById("matType").value;
-  const visible = document.getElementById("matVisible").value === "true";
-  const description = document.getElementById("matDesc").value.trim();
-  const urlInput = document.getElementById("matUrl").value.trim();
-  const fileEl = document.getElementById("matFile");
-  const file = fileEl && fileEl.files && fileEl.files[0];
-
-  if (!title || !course) return alert("Please enter Title and select Course.");
-
-  let fileUrl = urlInput;
-  let fileName = "";
-  let fileType = "";
-
-  if (file) {
-    fileName = file.name;
-    fileType = file.type || "application/octet-stream";
-    if (typeof uploadCmsFileToStorage === "function") {
-      const uploadedUrl = await uploadCmsFileToStorage(file, "study-materials");
-      if (uploadedUrl) {
-        fileUrl = uploadedUrl;
-      } else {
-        fileUrl = await fileToDataUrl(fileEl);
-      }
-    } else {
-      fileUrl = await fileToDataUrl(fileEl);
-    }
-  }
-
-  if (!fileUrl && !description) {
-    return alert("Please upload a file, paste a link, or type short notes content.");
-  }
-
-  const entry = {
-    id: "MAT_" + Date.now(),
-    date: new Date().toISOString().slice(0, 10),
-    title,
-    course,
-    type,
-    visible,
-    description,
-    fileUrl,
-    fileName,
-    fileType
-  };
-
-  studyMaterials.unshift(entry);
-  saveStudyMaterialsLocal();
-  await pushStudyMaterialsToSupabase();
-
-  e.target.reset();
-  renderStudyMaterials();
-  alert(`"${title}" uploaded! Status: ${visible ? "SHOW (Visible to Students)" : "HIDE (Admin Only)"}`);
-}
-
-async function toggleMaterialVisibility(id) {
-  if (!currentUser || currentUser.role !== "admin") return;
-  const item = studyMaterials.find(x => x.id === id);
-  if (!item) return;
-  item.visible = !item.visible;
-  saveStudyMaterialsLocal();
-  await pushStudyMaterialsToSupabase();
-  renderStudyMaterials();
-}
-
-async function deleteStudyMaterial(id) {
-  if (!currentUser || currentUser.role !== "admin") return;
-  if (!confirm("Delete this study material permanently?")) return;
-  studyMaterials = studyMaterials.filter(x => x.id !== id);
-  saveStudyMaterialsLocal();
-  await pushStudyMaterialsToSupabase();
-  renderStudyMaterials();
-}
-
-function openMaterialReader(id) {
-  const item = studyMaterials.find(x => x.id === id);
-  if (!item) return;
-  if (currentUser && currentUser.role === "student" && !item.visible) {
-    return alert("This material is currently hidden by Admin.");
-  }
-
-  const modal = document.getElementById("materialReaderModal");
-  const titleEl = document.getElementById("matReaderTitle");
-  const metaEl = document.getElementById("matReaderMeta");
-  const bodyEl = document.getElementById("matReaderBody");
-
-  titleEl.textContent = item.title;
-  metaEl.textContent = `Course: ${item.course} • Type: ${item.type} • Date: ${item.date}`;
-
-  let html = "";
-  if (item.description) {
-    html += `<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:12px;white-space:pre-wrap;line-height:1.6;font-size:14px;">${escapeHtml(item.description)}</div>`;
-  }
-
-  if (item.fileUrl) {
-    const lowerUrl = item.fileUrl.toLowerCase();
-    const isImg = (item.fileType || "").startsWith("image/") || item.fileUrl.startsWith("data:image/") || /\.(png|jpe?g|webp|gif)(\?|$)/.test(lowerUrl);
-    const isPdf = (item.fileType || "") === "application/pdf" || item.fileUrl.startsWith("data:application/pdf") || /\.pdf(\?|$)/.test(lowerUrl);
-
-    if (isImg) {
-      html += `<div style="text-align:center;"><img src="${escapeHtml(item.fileUrl)}" style="max-width:100%;border-radius:6px;border:1px solid #cbd5e1;" /></div>`;
-    } else if (isPdf) {
-      html += `<iframe src="${escapeHtml(item.fileUrl)}" style="width:100%;height:68vh;border:1px solid #cbd5e1;border-radius:6px;background:#fff;"></iframe>`;
-    } else {
-      html += `<div style="text-align:center;padding:18px;">
-        <p style="margin-bottom:10px;font-weight:600;">${escapeHtml(item.fileName || "Attached Document")}</p>
-        <a href="${escapeHtml(item.fileUrl)}" target="_blank" rel="noopener" class="btn-primary">Open / Read Document</a>
-      </div>`;
-    }
-  }
-
-  if (!html) {
-    html = `<p class="hint">No readable content attached.</p>`;
-  }
-
-  bodyEl.innerHTML = html;
-  modal.classList.remove("hidden");
-}
-
-function closeMaterialReaderModal() {
-  const modal = document.getElementById("materialReaderModal");
-  if (modal) modal.classList.add("hidden");
-}
-
-function renderStudyMaterials() {
-  populateMaterialCourseSelects();
-  const isAdmin = currentUser && currentUser.role === "admin";
-  const formCard = document.getElementById("adminMaterialFormCard");
-  if (formCard) formCard.classList.toggle("hidden", !isAdmin);
-
-  const tbody = document.getElementById("studyMaterialsBody");
-  if (!tbody) return;
-
-  const filterCourse = (document.getElementById("matFilterCourse") || {}).value || "";
-  const filterType = (document.getElementById("matFilterType") || {}).value || "";
-  const q = ((document.getElementById("matSearch") || {}).value || "").toLowerCase();
-
-  const rows = (studyMaterials || []).filter(item => {
-    if (!isAdmin && !item.visible) return false;
-    const mCourse = !filterCourse || item.course === filterCourse;
-    const mType = !filterType || item.type === filterType;
-    const mQ = !q ||
-      String(item.title || "").toLowerCase().includes(q) ||
-      String(item.course || "").toLowerCase().includes(q) ||
-      String(item.type || "").toLowerCase().includes(q);
-    return mCourse && mType && mQ;
-  });
-
-  tbody.innerHTML = rows.length ? rows.map(item => {
-    const typeCls = item.type === "Course Notes" ? "pill-green" : "pill-amber";
-    const visBadge = item.visible
-      ? `<span class="pill pill-green">Show</span>`
-      : `<span class="pill pill-red">Hidden</span>`;
-    const adminBtns = isAdmin
-      ? `<button class="btn-secondary btn-sm" onclick="toggleMaterialVisibility('${escapeHtml(item.id)}')">${item.visible ? "Hide" : "Show"}</button>
-         <button class="btn-danger btn-sm" onclick="deleteStudyMaterial('${escapeHtml(item.id)}')">Del</button>`
-      : "";
-    return `<tr>
-      <td>${escapeHtml(item.date)}</td>
-      <td><b>${escapeHtml(item.course)}</b></td>
-      <td><span class="pill ${typeCls}">${escapeHtml(item.type)}</span></td>
-      <td><b>${escapeHtml(item.title)}</b></td>
-      <td>${visBadge}</td>
-      <td style="white-space:nowrap;">
-        <button class="btn-primary btn-sm" onclick="openMaterialReader('${escapeHtml(item.id)}')">Read</button>
-        ${adminBtns}
-      </td>
-    </tr>`;
-  }).join("") : `<tr><td colspan="6" style="text-align:center;color:#64748b;">No Notes or Model Question Papers available yet.</td></tr>`;
-}
-
-// Hook into renderAll & tab switch
-if (typeof renderAll === "function") {
-  const _origRenderAllMat = renderAll;
-  renderAll = function () {
-    _origRenderAllMat();
-    renderStudyMaterials();
-  };
-}
-
-if (typeof showTab === "function") {
-  const _origShowTabMat = showTab;
-  showTab = function (tabId, btn) {
-    _origShowTabMat(tabId, btn);
-    if (tabId === "studyMaterials") {
-      renderStudyMaterials();
-      fetchStudyMaterialsFromSupabase();
-    }
-  };
-}
-
-// Initial fetch from Supabase
-fetchStudyMaterialsFromSupabase();
+};

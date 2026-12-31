@@ -645,3 +645,64 @@ html, body {
     overflow-x: auto !important;
   }
 }
+
+/* ---------- Immediate Green Box Success Notification (Toast) ---------- */
+#mcecToastContainer {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(92vw, 460px);
+  pointer-events: none;
+}
+
+.mcec-toast {
+  pointer-events: auto;
+  padding: 13px 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  animation: mcecToastIn 0.2s ease-out;
+  white-space: pre-line;
+  cursor: pointer;
+}
+
+.mcec-toast-success {
+  background: #16a34a;
+  color: #ffffff;
+  border: 2px solid #bbf7d0;
+}
+
+.mcec-toast-error {
+  background: #dc2626;
+  color: #ffffff;
+  border: 2px solid #fecaca;
+}
+
+.mcec-toast-info {
+  background: #0f766e;
+  color: #ffffff;
+  border: 2px solid #99f6e4;
+}
+
+.mcec-toast-close {
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0.9;
+  flex-shrink: 0;
+}
+
+@keyframes mcecToastIn {
+  from { opacity: 0; transform: translateY(-12px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
