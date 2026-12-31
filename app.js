@@ -2333,23 +2333,29 @@ function renderFeeRemittances() {
   if (tbody) {
     const stFilter = (document.getElementById("remitStatusFilter") || {}).value || "";
     const q = ((document.getElementById("remitSearch") || {}).value || "").toLowerCase();
+    const activeRegSet = new Set((students || []).map(s => String(s.regNo || "").trim().toLowerCase()));
     const rows = feeRemittances.filter(r => {
+      const rReg = String(r.regNo || "").trim().toLowerCase();
+      if (rReg && !activeRegSet.has(rReg)) return false;
       const mSt = !stFilter || r.status === stFilter;
       const mQ = !q || String(r.billNo || "").toLowerCase().includes(q) || String(r.branch || "").toLowerCase().includes(q) || String(r.studentName || "").toLowerCase().includes(q) || String(r.regNo || "").toLowerCase().includes(q);
       return mSt && mQ;
     });
+    const isAdminRemit = currentUser && currentUser.role === "admin";
     tbody.innerHTML = rows.length ? rows.map(r => {
       const isRecv = r.status === "Admin Received";
       const pillCls = isRecv ? "pill-green" : "pill-amber";
       const billBtn = r.billDataUrl ? `<button class="btn-secondary btn-sm" onclick="openBillModal('${escapeHtml(r.id)}')">View Bill</button> <a class="btn-secondary btn-sm" href="${r.billDataUrl}" download="${escapeHtml(r.billNo || 'bill')}">DL</a>` : "-";
+      const delBtn = isAdminRemit ? `<button class="btn-danger btn-sm" onclick="deleteRemittance('${escapeHtml(r.id)}')">Delete</button>` : "-";
       return `<tr>
         <td>${escapeHtml(r.date)}</td><td><b>${escapeHtml(r.branch)}</b></td>
         <td>${escapeHtml(r.studentName)}<br><small>${escapeHtml(r.regNo)}</small></td>
         <td><b>${escapeHtml(r.billNo)}</b></td><td><b>₹${Number(r.amount || 0).toLocaleString("en-IN")}</b></td>
         <td>${billBtn}</td><td><span class="pill ${pillCls}">${escapeHtml(r.status)}</span>${r.receivedAt ? `<br><small>${escapeHtml(r.receivedAt)}</small>` : ""}</td>
         <td>${isRecv ? `<span class="pill pill-green">Received</span>` : `<button class="btn-primary btn-sm" onclick="markRemittanceReceived('${escapeHtml(r.id)}')">Mark Admin Received</button>`}</td>
+        <td>${delBtn}</td>
       </tr>`;
-    }).join("") : `<tr><td colspan="8" style="text-align:center;color:#64748b;">No fee remittances from branch offices yet.</td></tr>`;
+    }).join("") : `<tr><td colspan="9" style="text-align:center;color:#64748b;">No fee remittances from branch offices yet.</td></tr>`;
   }
 
   const bBody = document.getElementById("branchFeeHistoryBody");
@@ -3197,6 +3203,14 @@ deleteStudent = async function (regNo) {
   markStudentDeletedLocally(targetReg);
 
   students = students.filter(s => String(s.regNo).toLowerCase() !== targetReg.toLowerCase());
+  // Immediately hide/remove deleted student's rows from Branch Fees Remittances (Admin Received Status & Bills)
+  if (Array.isArray(feeRemittances)) {
+    feeRemittances = feeRemittances.filter(r => String(r.regNo || "").trim().toLowerCase() !== targetReg.toLowerCase());
+    if (typeof saveRemittancesLocal === "function") saveRemittancesLocal();
+    if (typeof pushFeeRemittancesToSupabase === "function") {
+      try { await pushFeeRemittancesToSupabase(); } catch (_) {}
+    }
+  }
   saveLocal();
   renderAll();
 
@@ -3745,3 +3759,20 @@ renderFees = function () {
     }
   } catch (_) {}
 })();
+
+// ---------- Manual Delete for Branch Fees Remittances (Admin) ----------
+async function deleteRemittance(id) {
+  if (!currentUser || currentUser.role !== "admin") return alert("Only Admin can delete fee remittances.");
+  const item = (feeRemittances || []).find(r => r.id === id);
+  if (!item) return;
+  if (!confirm(`Delete remittance bill ${item.billNo || id} (${item.studentName || item.regNo})?`)) return;
+  feeRemittances = (feeRemittances || []).filter(r => r.id !== id);
+  saveRemittancesLocal();
+  if (typeof pushFeeRemittancesToSupabase === "function") {
+    try { await pushFeeRemittancesToSupabase(); } catch (_) {}
+  }
+  renderFeeRemittances();
+  if (typeof showGreenSuccessBox === "function") {
+    showGreenSuccessBox(`Deleted remittance bill ${item.billNo || id}.`);
+  }
+}
