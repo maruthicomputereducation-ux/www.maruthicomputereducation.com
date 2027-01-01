@@ -1,0 +1,1804 @@
+// Maruthi Computer Education Center - Full ERP v4
+const AVATAR_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(
+  `<svg xmlns='http://www.w3.org/2000/svg' width='90' height='110' viewBox='0 0 90 110'>
+     <rect width='90' height='110' fill='#e2e8f0'/>
+     <circle cx='45' cy='38' r='18' fill='#94a3b8'/>
+     <path d='M15 95 C15 68, 75 68, 75 95' fill='#94a3b8'/>
+   </svg>`
+);
+
+const DEFAULT_STUDENTS = [
+  {
+    regNo: "MC202601", name: "Kiran Kumar", fatherName: "Ramesh Kumar", motherName: "Lakshmi",
+    dob: "2004-05-12", gender: "Male", phone: "9876543210", email: "kiran@example.com",
+    qualification: "PUC", aadhaar: "XXXX-XXXX-1234", branch: "Main", address: "Mariyammanahalli",
+    course: "Tally Prime with GST", batch: "10:00 AM - 11:30 AM", admissionDate: "2026-06-10",
+    totalFee: 5000, paidFee: 5000, examStatus: "Appeared", courseStatus: "Completed",
+    marksCardStatus: "Issued", issueDate: "2026-12-01", customPassword: "",
+    marks: { sub1: 88, sub2: 92, sub3: 95, sub4: 89 },
+    photo: "", docId: "", docEdu: ""
+  },
+  {
+    regNo: "MC202602", name: "Anusha R", fatherName: "Ravi Kumar", motherName: "Geetha",
+    dob: "2005-08-20", gender: "Female", phone: "9845012345", email: "anusha@example.com",
+    qualification: "Degree", aadhaar: "XXXX-XXXX-5678", branch: "SUB01", address: "Hosapete",
+    course: "Basic Computer & MS Office", batch: "02:00 PM - 03:30 PM", admissionDate: "2026-09-01",
+    totalFee: 3500, paidFee: 2000, examStatus: "Appearing", courseStatus: "Pursuing",
+    marksCardStatus: "Not Issued", issueDate: "", customPassword: "",
+    marks: { sub1: 0, sub2: 0, sub3: 0, sub4: 0 },
+    photo: "", docId: "", docEdu: ""
+  }
+];
+
+const DEFAULT_CREDENTIALS = {
+  admin: { username: "admin", password: "admin123" },
+  staff: { username: "staff", password: "staff123" },
+  studentDefaultPassword: "1234",
+  branches: [
+    { code: "SUB01", name: "Mariyammanahalli Sub Branch", password: "sub123" }
+  ]
+};
+
+const TAB_LABELS = {
+  overview: "Dashboard",
+  admission: "New Admission Form",
+  students: "Students Register",
+  attendance: "Attendance Register",
+  marks: "Marks & Status Entry",
+  courses: "Courses & Fees",
+  fees: "Fees Status (Wise)",
+  idcard: "ID Card (PDF/Print)",
+  markscard: "Marks Card",
+  certificate: "Certificate",
+  examBuilder: "Online Exam Setup (Admin)",
+  onlineExam: "Online Exam Login",
+  accessControl: "Logins, Logo & Show/Hide",
+  settings: "Supabase / Cloud Sync"
+};
+
+const DEFAULT_VISIBILITY = {
+  subbranch: {
+    overview: true, admission: true, students: true, attendance: true, marks: true,
+    courses: true, fees: true, idcard: true, markscard: true, certificate: true,
+    examBuilder: true, onlineExam: true, accessControl: false, settings: true
+  },
+  staff: {
+    overview: true, admission: false, students: true, attendance: true, marks: true,
+    courses: false, fees: false, idcard: true, markscard: true, certificate: false,
+    examBuilder: false, onlineExam: true, accessControl: false, settings: false
+  },
+  student: {
+    overview: true, admission: false, students: false, attendance: false, marks: false,
+    courses: false, fees: false, idcard: true, markscard: true, certificate: true,
+    examBuilder: false, onlineExam: true, accessControl: false, settings: false
+  }
+};
+
+const DEFAULT_EXAM = {
+  title: "Tally Prime & Office Objective Test",
+  date: new Date().toISOString().slice(0, 10),
+  durationMin: 15,
+  marksPerQ: 2,
+  active: true,
+  questions: [
+    { id: 1, q: "Which shortcut saves a voucher in Tally Prime? / Tally ನಲ್ಲಿ Save shortcut ಯಾವುದು?", A: "Ctrl+A", B: "Ctrl+S", C: "Alt+S", D: "Ctrl+P", ans: "A" },
+    { id: 2, q: "Which file extension is used for MS Excel workbook?", A: ".docx", B: ".pptx", C: ".xlsx", D: ".txt", ans: "C" }
+  ]
+};
+
+let students = JSON.parse(localStorage.getItem("mcec_v4_students")) || JSON.parse(localStorage.getItem("mcec_v3_students")) || DEFAULT_STUDENTS;
+let attendance = JSON.parse(localStorage.getItem("mcec_v4_attendance")) || JSON.parse(localStorage.getItem("mcec_v3_attendance")) || {};
+let visibility = Object.assign({}, DEFAULT_VISIBILITY, JSON.parse(localStorage.getItem("mcec_v4_visibility")) || JSON.parse(localStorage.getItem("mcec_v3_visibility")) || {});
+let examConfig = JSON.parse(localStorage.getItem("mcec_v4_exam")) || JSON.parse(localStorage.getItem("mcec_v3_exam")) || DEFAULT_EXAM;
+let examResults = JSON.parse(localStorage.getItem("mcec_v4_exam_results")) || JSON.parse(localStorage.getItem("mcec_v3_exam_results")) || [];
+let examLocks = JSON.parse(localStorage.getItem("mcec_v4_exam_locks")) || {}; // key: REGNO__YYYY-MM-DD -> { regNo, date, status: 'COMPLETED'|'OPEN', attempts, score, maxScore, updatedAt }
+let credentials = JSON.parse(localStorage.getItem("mcec_v4_credentials")) || DEFAULT_CREDENTIALS;
+let customLogo = localStorage.getItem("mcec_v4_logo") || localStorage.getItem("mcec_v3_logo") || (window.MCEC_CONFIG && window.MCEC_CONFIG.DEFAULT_LOGO_DATA_URI) || "assets/logo.jpg";
+
+let currentUser = null;
+let supabaseClient = null;
+let examTimerInterval = null;
+let examSecondsLeft = 0;
+let activeExamStudent = null;
+let activeExamScope = "home";
+let activeExamDate = "";
+
+function initSupabase() {
+  const savedUrl = localStorage.getItem("mcec_sb_url") || (window.MCEC_CONFIG && window.MCEC_CONFIG.SUPABASE_URL) || "";
+  const savedKey = localStorage.getItem("mcec_sb_key") || (window.MCEC_CONFIG && window.MCEC_CONFIG.SUPABASE_ANON_KEY) || "";
+  if (savedUrl && savedKey && window.supabase) {
+    supabaseClient = window.supabase.createClient(savedUrl, savedKey);
+  }
+}
+initSupabase();
+
+function applyLogoEverywhere() {
+  ["navLogo", "idLogo", "mcLogo", "certLogo"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.src = customLogo || "assets/logo.jpg";
+  });
+}
+applyLogoEverywhere();
+
+function saveLocal() {
+  localStorage.setItem("mcec_v4_students", JSON.stringify(students));
+  localStorage.setItem("mcec_v4_attendance", JSON.stringify(attendance));
+  localStorage.setItem("mcec_v4_visibility", JSON.stringify(visibility));
+  localStorage.setItem("mcec_v4_exam", JSON.stringify(examConfig));
+  localStorage.setItem("mcec_v4_exam_results", JSON.stringify(examResults));
+  localStorage.setItem("mcec_v4_exam_locks", JSON.stringify(examLocks));
+  localStorage.setItem("mcec_v4_credentials", JSON.stringify(credentials));
+}
+
+function fileToDataUrl(fileInput) {
+  return new Promise(resolve => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return resolve("");
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsDataURL(file);
+  });
+}
+
+function calcGrade(m) {
+  const total = Number(m.sub1 || 0) + Number(m.sub2 || 0) + Number(m.sub3 || 0) + Number(m.sub4 || 0);
+  const pct = total / 4;
+  let grade = "C";
+  if (pct >= 85) grade = "A+";
+  else if (pct >= 70) grade = "A";
+  else if (pct >= 55) grade = "B";
+  else if (pct < 35) grade = "FAIL";
+  return { total, pct: pct.toFixed(1), grade };
+}
+
+function makeQr(elId, text) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.innerHTML = "";
+  if (window.QRCode) new QRCode(el, { text, width: 64, height: 64 });
+}
+
+// ---------- Public Verification ----------
+function verifyCertificateOnline() {
+  const reg = document.getElementById("verifyRegInput").value.trim().toLowerCase();
+  const box = document.getElementById("verifyResult");
+  box.classList.remove("hidden");
+  const s = students.find(x => x.regNo.toLowerCase() === reg);
+  if (!s) {
+    box.innerHTML = `<div class="verify-fail"><b>No record found</b> for Registration Number "${reg}".</div>`;
+    return;
+  }
+  const { total, pct, grade } = calcGrade(s.marks || {});
+  box.innerHTML = `<div class="verify-ok">
+    <h3 style="color:#065f46;margin-bottom:8px;">&#10004; Verified Student Record</h3>
+    <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
+      <img src="${s.photo || AVATAR_SVG}" class="doc-photo" />
+      <div style="line-height:1.7;">
+        <p><b>Name:</b> ${s.name} (S/o, D/o ${s.fatherName || "-"})</p>
+        <p><b>Reg No:</b> ${s.regNo} | <b>Course:</b> ${s.course}</p>
+        <p><b>Course Status:</b> ${s.courseStatus} | <b>Exam Status:</b> ${s.examStatus}</p>
+        <p><b>Marks Card:</b> ${s.marksCardStatus} | <b>Result:</b> ${total}/400 (${pct}% - Grade ${grade})</p>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------- Login / Logout (Dynamic Credentials) ----------
+function openLoginModal() { document.getElementById("loginModal").classList.remove("hidden"); }
+function closeLoginModal() { document.getElementById("loginModal").classList.add("hidden"); }
+
+function handleLogin(e) {
+  e.preventDefault();
+  const role = document.getElementById("loginRole").value;
+  const user = document.getElementById("loginUser").value.trim();
+  const pass = document.getElementById("loginPass").value.trim();
+
+  if (role === "admin" && user.toLowerCase() === (credentials.admin.username || "admin").toLowerCase() && pass === credentials.admin.password) {
+    currentUser = { role: "admin", name: "Admin (Head Office)" };
+  } else if (role === "subbranch") {
+    const br = (credentials.branches || []).find(b => b.code.toLowerCase() === user.toLowerCase() && b.password === pass);
+    if (!br) return alert("Invalid Branch ID or Password!");
+    currentUser = { role: "subbranch", name: `Branch (${br.name || br.code})` };
+  } else if (role === "staff" && user.toLowerCase() === (credentials.staff.username || "staff").toLowerCase() && pass === credentials.staff.password) {
+    currentUser = { role: "staff", name: "Teacher / Trainer" };
+  } else if (role === "student") {
+    const st = students.find(s => s.regNo.toLowerCase() === user.toLowerCase());
+    const expectedPass = (st && st.customPassword) ? st.customPassword : (credentials.studentDefaultPassword || "1234");
+    if (!st || pass !== expectedPass) return alert("Invalid Student Reg No or Password!");
+    currentUser = { role: "student", name: st.name, regNo: st.regNo };
+  } else {
+    return alert("Invalid credentials!");
+  }
+
+  closeLoginModal();
+  document.getElementById("publicSite").classList.add("hidden");
+  document.getElementById("publicNav").classList.add("hidden");
+  document.getElementById("erpNav").classList.remove("hidden");
+  document.getElementById("erpDashboard").classList.remove("hidden");
+  document.getElementById("userBadge").textContent = `${currentUser.name} (${currentUser.role.toUpperCase()})`;
+
+  applyRoleSidebarVisibility();
+  document.getElementById("attDate").valueAsDate = new Date();
+  document.getElementById("admDate").valueAsDate = new Date();
+  document.getElementById("sbUrl").value = localStorage.getItem("mcec_sb_url") || "";
+  document.getElementById("sbKey").value = localStorage.getItem("mcec_sb_key") || "";
+  loadExamBuilderForm();
+  renderExamLocksTable();
+  loadCredentialsForm();
+  renderVisibilityMatrix();
+  renderAll();
+  showTab("overview", document.querySelector(".side-btn[data-tab=overview]"));
+}
+
+function applyRoleSidebarVisibility() {
+  document.querySelectorAll(".side-btn").forEach(btn => {
+    const tab = btn.dataset.tab;
+    if (currentUser.role === "admin") {
+      btn.classList.remove("hidden");
+    } else {
+      const allowed = (visibility[currentUser.role] && visibility[currentUser.role][tab]) || false;
+      btn.classList.toggle("hidden", !allowed);
+    }
+  });
+}
+
+function logout() {
+  clearInterval(examTimerInterval);
+  currentUser = null;
+  document.getElementById("erpDashboard").classList.add("hidden");
+  document.getElementById("erpNav").classList.add("hidden");
+  document.getElementById("publicSite").classList.remove("hidden");
+  document.getElementById("publicNav").classList.remove("hidden");
+}
+
+function showTab(tabId, btn) {
+  document.querySelectorAll(".tab-pane").forEach(t => t.classList.add("hidden"));
+  document.getElementById("tab-" + tabId).classList.remove("hidden");
+  document.querySelectorAll(".side-btn").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+}
+
+function jumpTab(tabId) {
+  const btn = document.querySelector(`.side-btn[data-tab=${tabId}]`);
+  showTab(tabId, btn);
+}
+
+function renderAll() {
+  renderStats();
+  renderStudents();
+  renderAttendance();
+  renderFees();
+  populateSelects();
+}
+
+function renderStats() {
+  const totalCollected = students.reduce((s, x) => s + Number(x.paidFee || 0), 0);
+  const totalFees = students.reduce((s, x) => s + Number(x.totalFee || 0), 0);
+  const completed = students.filter(x => x.courseStatus === "Completed").length;
+  const issued = students.filter(x => x.marksCardStatus === "Issued").length;
+  const today = document.getElementById("attDate").value || new Date().toISOString().slice(0, 10);
+  const presentToday = Object.values(attendance[today] || {}).filter(v => v === "P").length;
+
+  document.getElementById("statStudents").textContent = students.length;
+  document.getElementById("statCompleted").textContent = completed;
+  document.getElementById("statCollected").textContent = "₹" + totalCollected.toLocaleString("en-IN");
+  document.getElementById("statPending").textContent = "₹" + (totalFees - totalCollected).toLocaleString("en-IN");
+  document.getElementById("statIssued").textContent = issued;
+  document.getElementById("statPresent").textContent = presentToday;
+}
+
+// ---------- Admission ----------
+async function submitAdmission(e) {
+  e.preventDefault();
+  const photo = await fileToDataUrl(document.getElementById("admPhoto"));
+  const docId = await fileToDataUrl(document.getElementById("admDocId"));
+  const docEdu = await fileToDataUrl(document.getElementById("admDocEdu"));
+
+  const newStudent = {
+    regNo: document.getElementById("admReg").value.trim(),
+    name: document.getElementById("admName").value.trim(),
+    fatherName: document.getElementById("admFather").value.trim(),
+    motherName: document.getElementById("admMother").value.trim(),
+    dob: document.getElementById("admDob").value,
+    gender: document.getElementById("admGender").value,
+    phone: document.getElementById("admPhone").value.trim(),
+    email: document.getElementById("admEmail").value.trim(),
+    qualification: document.getElementById("admQual").value.trim(),
+    aadhaar: document.getElementById("admAadhaar").value.trim(),
+    branch: document.getElementById("admBranch").value.trim() || "Main",
+    address: document.getElementById("admAddress").value.trim(),
+    course: document.getElementById("admCourse").value,
+    batch: document.getElementById("admBatch").value.trim() || "Regular",
+    admissionDate: document.getElementById("admDate").value,
+    totalFee: Number(document.getElementById("admFee").value),
+    paidFee: Number(document.getElementById("admPaid").value || 0),
+    examStatus: "Not Appeared",
+    courseStatus: "Pursuing",
+    marksCardStatus: "Not Issued",
+    issueDate: "", customPassword: "",
+    marks: { sub1: 0, sub2: 0, sub3: 0, sub4: 0 },
+    photo, docId, docEdu
+  };
+
+  students.push(newStudent);
+  saveLocal();
+  if (supabaseClient) {
+    await supabaseClient.from("students").upsert({
+      reg_no: newStudent.regNo, name: newStudent.name, father_name: newStudent.fatherName,
+      course: newStudent.course, phone: newStudent.phone, total_fee: newStudent.totalFee,
+      paid_fee: newStudent.paidFee, exam_status: newStudent.examStatus,
+      course_status: newStudent.courseStatus, marks_card_status: newStudent.marksCardStatus,
+      data_json: newStudent
+    });
+  }
+  e.target.reset();
+  renderAll();
+  document.getElementById("idStudentSelect").value = newStudent.regNo;
+  renderIdCard();
+  jumpTab("idcard");
+  alert("Admission completed! Standard ID Card generated.");
+}
+
+// ---------- Students Register ----------
+function renderStudents() {
+  const q = (document.getElementById("studentSearch").value || "").toLowerCase();
+  const stFilter = document.getElementById("statusFilter").value;
+  const tbody = document.getElementById("studentTableBody");
+  tbody.innerHTML = "";
+
+  students.filter(s => {
+    const matchQ = !q || s.name.toLowerCase().includes(q) || s.regNo.toLowerCase().includes(q) ||
+                   s.phone.toLowerCase().includes(q) || s.course.toLowerCase().includes(q);
+    const matchSt = !stFilter || s.courseStatus === stFilter;
+    return matchQ && matchSt;
+  }).forEach(s => {
+    const cClass = s.courseStatus === "Completed" ? "pill-green" : (s.courseStatus === "Not Attended" ? "pill-red" : "pill-amber");
+    const mClass = s.marksCardStatus === "Issued" ? "pill-green" : "pill-amber";
+    const docsHtml = (s.docId ? `<a href="${s.docId}" download="${s.regNo}_ID">ID</a> ` : "") +
+                     (s.docEdu ? `<a href="${s.docEdu}" download="${s.regNo}_Edu">Edu</a>` : "");
+    tbody.innerHTML += `<tr>
+      <td><img src="${s.photo || AVATAR_SVG}" class="thumb" /></td>
+      <td><b>${s.regNo}</b><br><small>${s.branch || "Main"}</small></td>
+      <td>${s.name}<br><small style="color:#64748b">${s.fatherName || ""}</small></td>
+      <td>${s.course}<br><small>${s.batch || ""}</small></td>
+      <td>${s.phone}</td>
+      <td>${s.examStatus}</td>
+      <td><span class="pill ${cClass}">${s.courseStatus}</span></td>
+      <td><span class="pill ${mClass}">${s.marksCardStatus}</span></td>
+      <td>${docsHtml || "-"}</td>
+      <td>
+        <button class="btn-secondary btn-sm" onclick="openIdFor('${s.regNo}')">ID</button>
+        <button class="btn-danger" onclick="deleteStudent('${s.regNo}')">Del</button>
+      </td>
+    </tr>`;
+  });
+}
+
+function openIdFor(regNo) {
+  document.getElementById("idStudentSelect").value = regNo;
+  renderIdCard();
+  jumpTab("idcard");
+}
+
+function deleteStudent(regNo) {
+  if (!confirm("Delete student " + regNo + "?")) return;
+  students = students.filter(s => s.regNo !== regNo);
+  saveLocal();
+  renderAll();
+}
+
+// ---------- Attendance ----------
+function renderAttendance() {
+  const date = document.getElementById("attDate").value || new Date().toISOString().slice(0, 10);
+  const rec = attendance[date] || {};
+  const tbody = document.getElementById("attendanceTableBody");
+  tbody.innerHTML = "";
+  students.forEach(s => {
+    const st = rec[s.regNo] || "P";
+    const totalP = Object.values(attendance).filter(day => day[s.regNo] === "P").length;
+    tbody.innerHTML += `<tr>
+      <td><img src="${s.photo || AVATAR_SVG}" class="thumb" /></td>
+      <td>${s.regNo}</td><td>${s.name}</td><td>${s.course}</td>
+      <td>
+        <select data-reg="${s.regNo}" class="att-select">
+          <option value="P" ${st === "P" ? "selected" : ""}>Present</option>
+          <option value="A" ${st === "A" ? "selected" : ""}>Absent</option>
+        </select>
+      </td>
+      <td><b>${totalP}</b> days</td>
+    </tr>`;
+  });
+}
+
+function saveAttendance() {
+  const date = document.getElementById("attDate").value || new Date().toISOString().slice(0, 10);
+  attendance[date] = {};
+  document.querySelectorAll(".att-select").forEach(sel => { attendance[date][sel.dataset.reg] = sel.value; });
+  saveLocal();
+  renderStats();
+  renderAttendance();
+  alert("Attendance saved for " + date);
+}
+
+// ---------- Marks & Status ----------
+function loadStudentMarks() {
+  const reg = document.getElementById("marksStudentSelect").value;
+  const s = students.find(x => x.regNo === reg);
+  if (!s) return;
+  document.getElementById("mExamStatus").value = s.examStatus || "Not Appeared";
+  document.getElementById("mCourseStatus").value = s.courseStatus || "Pursuing";
+  document.getElementById("mCardStatus").value = s.marksCardStatus || "Not Issued";
+  document.getElementById("mIssueDate").value = s.issueDate || "";
+  document.getElementById("mSub1").value = (s.marks && s.marks.sub1) || 0;
+  document.getElementById("mSub2").value = (s.marks && s.marks.sub2) || 0;
+  document.getElementById("mSub3").value = (s.marks && s.marks.sub3) || 0;
+  document.getElementById("mSub4").value = (s.marks && s.marks.sub4) || 0;
+}
+
+function saveMarksAndStatus(e) {
+  e.preventDefault();
+  const reg = document.getElementById("marksStudentSelect").value;
+  const s = students.find(x => x.regNo === reg);
+  if (!s) return;
+  s.examStatus = document.getElementById("mExamStatus").value;
+  s.courseStatus = document.getElementById("mCourseStatus").value;
+  s.marksCardStatus = document.getElementById("mCardStatus").value;
+  s.issueDate = document.getElementById("mIssueDate").value;
+  s.marks = {
+    sub1: Number(document.getElementById("mSub1").value),
+    sub2: Number(document.getElementById("mSub2").value),
+    sub3: Number(document.getElementById("mSub3").value),
+    sub4: Number(document.getElementById("mSub4").value)
+  };
+  saveLocal();
+  renderAll();
+  alert("Marks and Status updated for " + s.name);
+}
+
+// ---------- Fees ----------
+function renderFees() {
+  const q = (document.getElementById("feeSearch").value || "").toLowerCase();
+  const tbody = document.getElementById("feeTableBody");
+  tbody.innerHTML = "";
+  students.filter(s => !q || s.name.toLowerCase().includes(q) || s.regNo.toLowerCase().includes(q))
+    .forEach(s => {
+      const bal = s.totalFee - s.paidFee;
+      const st = bal <= 0 ? "Paid" : (s.paidFee > 0 ? "Partial" : "Pending");
+      const cls = bal <= 0 ? "pill-green" : (s.paidFee > 0 ? "pill-amber" : "pill-red");
+      tbody.innerHTML += `<tr>
+        <td>${s.regNo}</td><td>${s.name}</td><td>${s.course}</td>
+        <td>₹${s.totalFee}</td><td>₹${s.paidFee}</td><td>₹${bal}</td>
+        <td><span class="pill ${cls}">${st}</span></td>
+        <td><button class="btn-primary btn-sm" onclick="payFee('${s.regNo}')">Pay</button></td>
+      </tr>`;
+    });
+}
+
+function payFee(regNo) {
+  const s = students.find(x => x.regNo === regNo);
+  const amt = Number(prompt("Enter payment amount (₹) for " + s.name + ":"));
+  if (!amt || amt <= 0) return;
+  s.paidFee += amt;
+  saveLocal();
+  renderAll();
+}
+
+// ---------- Selects & Cards ----------
+function populateSelects() {
+  const list = currentUser && currentUser.role === "student"
+    ? students.filter(s => s.regNo === currentUser.regNo)
+    : students;
+  const opts = list.map(s => `<option value="${s.regNo}">${s.regNo} - ${s.name}</option>`).join("");
+  ["marksStudentSelect", "idStudentSelect", "mcStudentSelect", "certStudentSelect", "credStudentSelect"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = opts;
+  });
+  loadStudentMarks();
+  loadStudentPassInput();
+  renderIdCard();
+  renderMarksCard();
+  renderCertificate();
+}
+
+function toggleIdOrientation() {
+  const orient = document.getElementById("idOrientation").value;
+  const card = document.getElementById("idCardPreview");
+  card.classList.toggle("id-landscape", orient === "landscape");
+  card.classList.toggle("id-portrait", orient === "portrait");
+}
+
+function renderIdCard() {
+  const reg = document.getElementById("idStudentSelect").value;
+  const s = students.find(x => x.regNo === reg);
+  if (!s) return;
+  document.getElementById("idPhoto").src = s.photo || AVATAR_SVG;
+  document.getElementById("idName").textContent = s.name;
+  document.getElementById("idReg").textContent = s.regNo;
+  document.getElementById("idCourse").textContent = s.course;
+  document.getElementById("idBatch").textContent = s.batch || "Regular";
+  document.getElementById("idPhone").textContent = s.phone;
+  document.getElementById("idDob").textContent = s.dob || "-";
+  makeQr("idQr", `MCEC|${s.regNo}|${s.name}|${s.course}`);
+}
+
+async function downloadIdCardPDF() {
+  const card = document.getElementById("idCardPreview");
+  const orient = document.getElementById("idOrientation").value;
+  const reg = document.getElementById("idStudentSelect").value || "student";
+  if (!window.html2canvas || !window.jspdf) return alert("PDF libraries not loaded. Use Direct Print.");
+  const canvas = await html2canvas(card, { scale: 3, useCORS: true });
+  const imgData = canvas.toDataURL("image/png");
+  const { jsPDF } = window.jspdf;
+  const format = orient === "portrait" ? [54, 85.6] : [85.6, 54];
+  const pdf = new jsPDF({ orientation: orient, unit: "mm", format });
+  pdf.addImage(imgData, "PNG", 0, 0, format[0], format[1]);
+  pdf.save(`ID_Card_${reg}.pdf`);
+}
+
+function renderMarksCard() {
+  const reg = document.getElementById("mcStudentSelect").value;
+  const s = students.find(x => x.regNo === reg);
+  if (!s) return;
+  const m = s.marks || { sub1: 0, sub2: 0, sub3: 0, sub4: 0 };
+  const { total, pct, grade } = calcGrade(m);
+  document.getElementById("mcPhoto").src = s.photo || AVATAR_SVG;
+  document.getElementById("mcName").textContent = s.name;
+  document.getElementById("mcFather").textContent = s.fatherName || "-";
+  document.getElementById("mcReg").textContent = s.regNo;
+  document.getElementById("mcCourse").textContent = s.course;
+  document.getElementById("mcTableBody").innerHTML = `
+    <tr><td>Fundamentals & Operating System</td><td>100</td><td>${m.sub1}</td></tr>
+    <tr><td>MS Office / Tally Prime / DTP</td><td>100</td><td>${m.sub2}</td></tr>
+    <tr><td>Practical Lab Examination</td><td>100</td><td>${m.sub3}</td></tr>
+    <tr><td>Internet, Viva & Project</td><td>100</td><td>${m.sub4}</td></tr>
+    <tr><th>Total</th><th>400</th><th>${total}</th></tr>`;
+  document.getElementById("mcPct").textContent = pct + "%";
+  document.getElementById("mcGrade").textContent = grade;
+  makeQr("mcQr", `MCEC-MARKS|${s.regNo}|${total}/400|${grade}`);
+}
+
+function renderCertificate() {
+  const reg = document.getElementById("certStudentSelect").value;
+  const s = students.find(x => x.regNo === reg);
+  if (!s) return;
+  const { pct, grade } = calcGrade(s.marks || {});
+  document.getElementById("certPhoto").src = s.photo || AVATAR_SVG;
+  document.getElementById("certName").textContent = s.name;
+  document.getElementById("certFather").textContent = s.fatherName || "-";
+  document.getElementById("certReg").textContent = s.regNo;
+  document.getElementById("certCourse").textContent = s.course;
+  document.getElementById("certPct").textContent = pct + "%";
+  document.getElementById("certGrade").textContent = grade;
+  document.getElementById("certStatus").textContent = s.courseStatus;
+  document.getElementById("certDate").textContent = s.issueDate || new Date().toLocaleDateString("en-IN");
+  makeQr("certQr", `MCEC-CERT|${s.regNo}|${s.name}|${s.course}|${grade}`);
+}
+
+// ---------- Kannada / Nudi Helper ----------
+function toggleNudiHelper() {
+  document.getElementById("nudiHelperBox").classList.toggle("hidden");
+}
+
+function transliterateKannadaPhonetic(str) {
+  const map = [
+    ["ksha", "ಕ್ಷ"], ["gnya", "ಜ್ಞ"], ["chha", "ಛ"], ["jha", "ಝ"], ["tha", "ಥ"], ["dha", "ಧ"],
+    ["kh", "ಖ"], ["gh", "ಘ"], ["ch", "ಚ"], ["jh", "ಝ"], ["th", "ಠ"], ["dh", "ಢ"], ["ph", "ಫ"], ["bh", "ಭ"],
+    ["ka", "ಕ"], ["ga", "ಗ"], ["cha", "ಚ"], ["ja", "ಜ"], ["ta", "ಟ"], ["da", "ಡ"], ["na", "ನ"], ["pa", "ಪ"],
+    ["ba", "ಬ"], ["ma", "ಮ"], ["ya", "ಯ"], ["ra", "ರ"], ["la", "ಲ"], ["va", "ವ"], ["wa", "ವ"], ["sha", "ಶ"],
+    ["sa", "ಸ"], ["ha", "ಹ"], ["lla", "ಳ"],
+    ["a", "ಅ"], ["aa", "ಆ"], ["i", "ಇ"], ["ee", "ಈ"], ["u", "ಉ"], ["oo", "ಊ"], ["e", "ಎ"], ["ai", "ಐ"], ["o", "ಒ"], ["au", "ಔ"]
+  ];
+  let out = str.toLowerCase();
+  for (const [k, v] of map) out = out.split(k).join(v);
+  return out;
+}
+
+function previewNudiDraft() {
+  const mode = document.getElementById("nudiMode").value;
+  const val = document.getElementById("nudiDraft").value;
+  const converted = mode === "phonetic" ? transliterateKannadaPhonetic(val) : val;
+  document.getElementById("nudiPreview").textContent = converted || "-";
+}
+
+function insertNudiDraft() {
+  const targetId = document.getElementById("nudiTarget").value;
+  const txt = document.getElementById("nudiPreview").textContent;
+  if (!txt || txt === "-") return alert("Type Kannada / Nudi text first.");
+  const el = document.getElementById(targetId);
+  el.value = (el.value ? el.value + " " : "") + txt;
+  el.focus();
+}
+
+// ---------- Admin Online Exam Builder ----------
+function loadExamBuilderForm() {
+  document.getElementById("exTitle").value = examConfig.title;
+  document.getElementById("exDate").value = examConfig.date;
+  document.getElementById("exDuration").value = examConfig.durationMin;
+  document.getElementById("exMarksPerQ").value = examConfig.marksPerQ;
+  document.getElementById("exActive").value = String(examConfig.active);
+  renderExamQuestionsTable();
+}
+
+function saveExamSettings() {
+  examConfig.title = document.getElementById("exTitle").value.trim() || "Objective Exam";
+  examConfig.date = document.getElementById("exDate").value;
+  examConfig.durationMin = Math.max(1, Number(document.getElementById("exDuration").value || 15));
+  examConfig.marksPerQ = Math.max(1, Number(document.getElementById("exMarksPerQ").value || 2));
+  examConfig.active = document.getElementById("exActive").value === "true";
+  saveLocal();
+  alert("Exam schedule, timer & marks settings saved!");
+}
+
+function addExamQuestion() {
+  const q = document.getElementById("qText").value.trim();
+  const A = document.getElementById("qOptA").value.trim();
+  const B = document.getElementById("qOptB").value.trim();
+  const C = document.getElementById("qOptC").value.trim();
+  const D = document.getElementById("qOptD").value.trim();
+  const ans = document.getElementById("qAns").value;
+  if (!q || !A || !B || !C || !D) return alert("Fill question and all 4 options.");
+  examConfig.questions.push({ id: Date.now(), q, A, B, C, D, ans });
+  saveLocal();
+  ["qText", "qOptA", "qOptB", "qOptC", "qOptD"].forEach(id => document.getElementById(id).value = "");
+  renderExamQuestionsTable();
+}
+
+function deleteExamQuestion(id) {
+  examConfig.questions = examConfig.questions.filter(x => x.id !== id);
+  saveLocal();
+  renderExamQuestionsTable();
+}
+
+function escapeHtml(str) {
+  return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function renderExamQuestionsTable() {
+  const tbody = document.getElementById("examQuestionsBody");
+  tbody.innerHTML = examConfig.questions.map((item, i) => `
+    <tr>
+      <td>${i + 1}</td>
+      <td class="kn-text"><b>${escapeHtml(item.q)}</b></td>
+      <td class="kn-text">A) ${escapeHtml(item.A)} | B) ${escapeHtml(item.B)} | C) ${escapeHtml(item.C)} | D) ${escapeHtml(item.D)}</td>
+      <td><span class="pill pill-green">${item.ans}</span></td>
+      <td><button class="btn-danger" onclick="deleteExamQuestion(${item.id})">Del</button></td>
+    </tr>
+  `).join("");
+}
+
+function printQuestionPaper() {
+  const w = window.open("", "_blank");
+  const qs = examConfig.questions.map((item, i) => `
+    <div style="margin-bottom:14px;">
+      <p><b>Q${i + 1}. ${escapeHtml(item.q)}</b> (${examConfig.marksPerQ} Marks)</p>
+      <p>A) ${escapeHtml(item.A)} &nbsp;&nbsp; B) ${escapeHtml(item.B)} &nbsp;&nbsp; C) ${escapeHtml(item.C)} &nbsp;&nbsp; D) ${escapeHtml(item.D)}</p>
+    </div>
+  `).join("");
+  w.document.write(`<html><head><meta charset="UTF-8"/></head><body style="font-family:'Noto Sans Kannada',Arial,sans-serif;padding:24px;">
+    <h2>${escapeHtml(examConfig.title)}</h2>
+    <p>Date: ${examConfig.date} | Duration: ${examConfig.durationMin} Mins | Total Marks: ${examConfig.questions.length * examConfig.marksPerQ}</p>
+    <hr/>${qs}</body></html>`);
+  w.print();
+}
+
+// ---------- One-Time Exam Lock & Admin Re-Open ----------
+function getExamLockKey(regNo, dateStr) {
+  return `${String(regNo).trim().toUpperCase()}__${dateStr}`;
+}
+
+function renderExamLocksTable() {
+  const tbody = document.getElementById("examLocksBody");
+  if (!tbody) return;
+  const entries = Object.entries(examLocks);
+  if (!entries.length) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#64748b;">No exam attempts recorded yet.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = entries.map(([key, lock]) => {
+    const st = students.find(s => s.regNo.toUpperCase() === lock.regNo.toUpperCase());
+    const isCompleted = lock.status === "COMPLETED";
+    return `<tr>
+      <td><b>${escapeHtml(lock.regNo)}</b></td>
+      <td>${escapeHtml(st ? st.name : "-")}</td>
+      <td>${escapeHtml(lock.date)}</td>
+      <td><span class="pill ${isCompleted ? "pill-red" : "pill-green"}">${isCompleted ? "EXAM COMPLETED (LOCKED)" : "RE-OPENED (ACTIVE)"}</span></td>
+      <td>${lock.attempts || 1}</td>
+      <td>${lock.score !== undefined ? `${lock.score}/${lock.maxScore}` : "-"}</td>
+      <td>
+        ${isCompleted
+          ? `<button class="btn-primary btn-sm" onclick="reopenStudentExam('${escapeHtml(key)}')">Re-Open Exam</button>`
+          : `<button class="btn-secondary btn-sm" onclick="lockStudentExam('${escapeHtml(key)}')">Lock Again</button>`}
+      </td>
+    </tr>`;
+  }).join("");
+}
+
+function reopenStudentExam(key) {
+  if (!examLocks[key]) return;
+  examLocks[key].status = "OPEN";
+  examLocks[key].updatedAt = new Date().toISOString();
+  saveLocal();
+  renderExamLocksTable();
+  alert("Exam Re-Opened! Student can now login once more for this scheduled date.");
+}
+
+function lockStudentExam(key) {
+  if (!examLocks[key]) return;
+  examLocks[key].status = "COMPLETED";
+  examLocks[key].updatedAt = new Date().toISOString();
+  saveLocal();
+  renderExamLocksTable();
+}
+
+// ---------- Online Exam Runner (Home + ERP, One-Time Lock, Auto Time-Out) ----------
+function startOnlineExam(scope) {
+  const isHome = scope === "home";
+  const reg = (document.getElementById(isHome ? "homeExRegInput" : "exRegInput").value || "").trim().toLowerCase();
+  const dateVal = document.getElementById(isHome ? "homeExDateInput" : "exDateInput").value;
+  const msg = document.getElementById(isHome ? "homeExamGateMsg" : "examGateMsg");
+
+  if (!examConfig.active) {
+    msg.textContent = "Exam is currently locked by Admin.";
+    return;
+  }
+  const st = students.find(s => s.regNo.toLowerCase() === reg);
+  if (!st) {
+    msg.textContent = "Invalid Register No. Not found in Admin records.";
+    return;
+  }
+  if (!dateVal || dateVal !== examConfig.date) {
+    msg.textContent = `Scheduled Exam Date is ${examConfig.date}. Please enter the exact scheduled date.`;
+    return;
+  }
+  if (!examConfig.questions.length) {
+    msg.textContent = "No questions added by Admin yet.";
+    return;
+  }
+
+  const lockKey = getExamLockKey(st.regNo, dateVal);
+  const existingLock = examLocks[lockKey];
+  if (existingLock && existingLock.status === "COMPLETED") {
+    msg.textContent = "Exam Completed — Re-login is blocked. Ask Admin to Re-open your exam.";
+    return;
+  }
+
+  msg.textContent = "";
+  activeExamStudent = st;
+  activeExamScope = scope;
+  activeExamDate = dateVal;
+
+  const gateId = isHome ? "homeExamGateCard" : "examGateCard";
+  const resId = isHome ? "homeExamResultCard" : "examResultCard";
+  const runId = isHome ? "homeExamRunnerCard" : "examRunnerCard";
+  const titleId = isHome ? "homeRunExamTitle" : "runExamTitle";
+  const infoId = isHome ? "homeRunStudentInfo" : "runStudentInfo";
+  const formId = isHome ? "homeExamQuestionsForm" : "examQuestionsForm";
+  const timerId = isHome ? "homeExamTimer" : "examTimer";
+
+  document.getElementById(gateId).classList.add("hidden");
+  document.getElementById(resId).classList.add("hidden");
+  document.getElementById(runId).classList.remove("hidden");
+  document.getElementById(titleId).textContent = examConfig.title;
+  document.getElementById(infoId).textContent = `Candidate: ${st.name} (${st.regNo}) • Date: ${dateVal} • Marks/Q: ${examConfig.marksPerQ}`;
+
+  document.getElementById(formId).innerHTML = examConfig.questions.map((item, idx) => `
+    <div class="q-card">
+      <p class="kn-text"><b>Q${idx + 1}. ${escapeHtml(item.q)}</b> <small>(${examConfig.marksPerQ} Marks)</small></p>
+      ${["A", "B", "C", "D"].map(opt => `
+        <label class="q-opt kn-text"><input type="radio" name="q_${scope}_${item.id}" value="${opt}" /> ${opt}) ${escapeHtml(item[opt])}</label>
+      `).join("")}
+    </div>
+  `).join("");
+
+  examSecondsLeft = examConfig.durationMin * 60;
+  updateTimerLabel(timerId);
+  clearInterval(examTimerInterval);
+  examTimerInterval = setInterval(() => {
+    examSecondsLeft--;
+    updateTimerLabel(timerId);
+    if (examSecondsLeft <= 0) {
+      clearInterval(examTimerInterval);
+      submitOnlineExam(true, scope);
+    }
+  }, 1000);
+}
+
+function updateTimerLabel(timerId) {
+  const m = String(Math.floor(examSecondsLeft / 60)).padStart(2, "0");
+  const s = String(examSecondsLeft % 60).padStart(2, "0");
+  const el = document.getElementById(timerId);
+  if (el) el.textContent = `${m}:${s}`;
+}
+
+async function submitOnlineExam(isTimeOut, scope) {
+  clearInterval(examTimerInterval);
+  const isHome = scope === "home";
+  let correct = 0;
+  examConfig.questions.forEach(item => {
+    const picked = document.querySelector(`input[name="q_${scope}_${item.id}"]:checked`);
+    if (picked && picked.value === item.ans) correct++;
+  });
+  const totalQ = examConfig.questions.length;
+  const score = correct * examConfig.marksPerQ;
+  const maxScore = totalQ * examConfig.marksPerQ;
+
+  const lockKey = getExamLockKey(activeExamStudent.regNo, activeExamDate);
+  const prevAttempts = (examLocks[lockKey] && examLocks[lockKey].attempts) || 0;
+  examLocks[lockKey] = {
+    regNo: activeExamStudent.regNo,
+    date: activeExamDate,
+    status: "COMPLETED",
+    attempts: prevAttempts + 1,
+    score,
+    maxScore,
+    updatedAt: new Date().toISOString()
+  };
+
+  examResults.push({
+    regNo: activeExamStudent.regNo, name: activeExamStudent.name, date: activeExamDate,
+    score, maxScore, correct, totalQ, isTimeOut, at: new Date().toISOString()
+  });
+
+  activeExamStudent.examStatus = "Appeared";
+  saveLocal();
+  renderExamLocksTable();
+
+  if (supabaseClient) {
+    await supabaseClient.from("exam_results").insert({
+      reg_no: activeExamStudent.regNo, exam_date: activeExamDate, score, max_score: maxScore, is_timeout: isTimeOut
+    });
+    await supabaseClient.from("exam_locks").upsert({
+      id: lockKey, reg_no: activeExamStudent.regNo, exam_date: activeExamDate,
+      status: "COMPLETED", attempt_count: prevAttempts + 1, updated_at: new Date().toISOString()
+    });
+  }
+
+  const runId = isHome ? "homeExamRunnerCard" : "examRunnerCard";
+  const resId = isHome ? "homeExamResultCard" : "examResultCard";
+  const gateId = isHome ? "homeExamGateCard" : "examGateCard";
+
+  document.getElementById(runId).classList.add("hidden");
+  const res = document.getElementById(resId);
+  res.classList.remove("hidden");
+  res.innerHTML = `
+    <h3 style="color:#065f46;">${isTimeOut ? "Time Out — Exam Auto-Submitted!" : "Exam Completed & Submitted!"}</h3>
+    <p style="margin-top:8px;"><b>Student:</b> ${escapeHtml(activeExamStudent.name)} (${escapeHtml(activeExamStudent.regNo)})</p>
+    <p><b>Correct Answers:</b> ${correct} / ${totalQ}</p>
+    <p><b>Marks Obtained:</b> ${score} / ${maxScore}</p>
+    <p class="hint" style="color:#991b1b;font-weight:700;">One-Time Exam Locked: Re-login is blocked until Admin Re-opens.</p>
+    <button class="btn-secondary" style="margin-top:12px;" onclick="document.getElementById('${gateId}').classList.remove('hidden');document.getElementById('${resId}').classList.add('hidden');">Back to Exam Login</button>
+  `;
+}
+
+// ---------- Admin Credentials Management ----------
+function loadCredentialsForm() {
+  document.getElementById("credAdminUser").value = credentials.admin.username || "admin";
+  document.getElementById("credAdminPass").value = credentials.admin.password || "admin123";
+  document.getElementById("credStaffUser").value = credentials.staff.username || "staff";
+  document.getElementById("credStaffPass").value = credentials.staff.password || "staff123";
+  document.getElementById("credStudentPass").value = credentials.studentDefaultPassword || "1234";
+  renderBranchCredentialsTable();
+  loadStudentPassInput();
+}
+
+function saveRoleCredentials() {
+  credentials.admin.username = document.getElementById("credAdminUser").value.trim() || "admin";
+  credentials.admin.password = document.getElementById("credAdminPass").value.trim() || "admin123";
+  credentials.staff.username = document.getElementById("credStaffUser").value.trim() || "staff";
+  credentials.staff.password = document.getElementById("credStaffPass").value.trim() || "staff123";
+  credentials.studentDefaultPassword = document.getElementById("credStudentPass").value.trim() || "1234";
+  saveLocal();
+  alert("Admin, Teacher/Staff & Default Student credentials saved!");
+}
+
+function addOrUpdateBranchLogin() {
+  const code = document.getElementById("branchCodeInput").value.trim().toUpperCase();
+  const name = document.getElementById("branchNameInput").value.trim() || code;
+  const password = document.getElementById("branchPassInput").value.trim();
+  if (!code || !password) return alert("Enter Branch Code and Password.");
+  credentials.branches = credentials.branches || [];
+  const idx = credentials.branches.findIndex(b => b.code.toUpperCase() === code);
+  if (idx >= 0) credentials.branches[idx] = { code, name, password };
+  else credentials.branches.push({ code, name, password });
+  saveLocal();
+  document.getElementById("branchCodeInput").value = "";
+  document.getElementById("branchNameInput").value = "";
+  document.getElementById("branchPassInput").value = "";
+  renderBranchCredentialsTable();
+  alert("Branch login saved!");
+}
+
+function deleteBranchLogin(code) {
+  credentials.branches = (credentials.branches || []).filter(b => b.code !== code);
+  saveLocal();
+  renderBranchCredentialsTable();
+}
+
+function renderBranchCredentialsTable() {
+  const tbody = document.getElementById("branchCredentialsBody");
+  const list = credentials.branches || [];
+  tbody.innerHTML = list.length ? list.map(b => `
+    <tr>
+      <td><b>${escapeHtml(b.code)}</b></td>
+      <td>${escapeHtml(b.name)}</td>
+      <td><code>${escapeHtml(b.password)}</code></td>
+      <td><button class="btn-danger" onclick="deleteBranchLogin('${escapeHtml(b.code)}')">Del</button></td>
+    </tr>
+  `).join("") : `<tr><td colspan="4" style="color:#64748b;">No branches added.</td></tr>`;
+}
+
+function loadStudentPassInput() {
+  const reg = document.getElementById("credStudentSelect").value;
+  const st = students.find(s => s.regNo === reg);
+  if (st) document.getElementById("credStudentCustomPass").value = st.customPassword || "";
+}
+
+function saveStudentCustomPass() {
+  const reg = document.getElementById("credStudentSelect").value;
+  const st = students.find(s => s.regNo === reg);
+  if (!st) return;
+  st.customPassword = document.getElementById("credStudentCustomPass").value.trim();
+  saveLocal();
+  alert(`Password updated for ${st.regNo} (${st.name}).`);
+}
+
+// ---------- Admin Logo & Show/Hide Controls ----------
+async function uploadAdminLogo() {
+  const dataUrl = await fileToDataUrl(document.getElementById("adminLogoInput"));
+  if (!dataUrl) return alert("Please select a logo image first.");
+  customLogo = dataUrl;
+  localStorage.setItem("mcec_v4_logo", customLogo);
+  applyLogoEverywhere();
+  alert("Logo uploaded and applied everywhere!");
+}
+
+function resetDefaultLogo() {
+  customLogo = "assets/logo.jpg";
+  localStorage.removeItem("mcec_v4_logo");
+  applyLogoEverywhere();
+  alert("Reset to default logo.");
+}
+
+function renderVisibilityMatrix() {
+  const tbody = document.getElementById("visibilityMatrixBody");
+  tbody.innerHTML = Object.entries(TAB_LABELS).map(([tab, label]) => `
+    <tr>
+      <td><b>${label}</b></td>
+      <td><input type="checkbox" data-role="subbranch" data-tab="${tab}" ${visibility.subbranch[tab] ? "checked" : ""} /></td>
+      <td><input type="checkbox" data-role="staff" data-tab="${tab}" ${visibility.staff[tab] ? "checked" : ""} /></td>
+      <td><input type="checkbox" data-role="student" data-tab="${tab}" ${visibility.student[tab] ? "checked" : ""} /></td>
+    </tr>
+  `).join("");
+}
+
+function saveVisibilityMatrix() {
+  document.querySelectorAll("#visibilityMatrixBody input[type=checkbox]").forEach(cb => {
+    visibility[cb.dataset.role][cb.dataset.tab] = cb.checked;
+  });
+  saveLocal();
+  alert("Show/Hide settings saved for Branch, Teacher/Staff & Student!");
+}
+
+// ---------- Supabase Sync ----------
+function saveSupabaseConfig() {
+  const url = document.getElementById("sbUrl").value.trim();
+  const key = document.getElementById("sbKey").value.trim();
+  localStorage.setItem("mcec_sb_url", url);
+  localStorage.setItem("mcec_sb_key", key);
+  initSupabase();
+  document.getElementById("sbStatus").textContent = supabaseClient
+    ? "Supabase connected!"
+    : "Cleared config. Running in offline localStorage mode.";
+}
+
+async function syncFromSupabase() {
+  if (!supabaseClient) return alert("Save valid Supabase URL & Anon Key first.");
+  const { data, error } = await supabaseClient.from("students").select("data_json");
+  if (error) return alert("Supabase error: " + error.message);
+  if (data && data.length) {
+    students = data.map(r => r.data_json).filter(Boolean);
+    saveLocal();
+    renderAll();
+    alert(`Synced ${students.length} students from Supabase!`);
+  }
+}
+
+
+// ---------- v5 Live Home Page CMS (Images, Text, Videos - Immediate Update) ----------
+const DEFAULT_HOME_CMS = {
+  heroTitle: "Maruthi Computer Education Center",
+  heroSubtitle: "Computer Training • Tally Prime • DTP • Typing • Verified Certification",
+  footerText: "© 2026 Maruthi Computer Education Center",
+  trainingImages: [
+    "assets/training-1.svg",
+    "assets/training-2.svg"
+  ],
+  brochureImages: [
+    "assets/brochure-1.svg",
+    "assets/brochure-2.svg"
+  ],
+  videos: [
+    { type: "poster", src: "assets/promo-video.svg" }
+  ]
+};
+
+let homeCms = JSON.parse(localStorage.getItem("mcec_v5_home_cms")) || DEFAULT_HOME_CMS;
+const cmsChannel = ("BroadcastChannel" in window) ? new BroadcastChannel("mcec_home_cms_live") : null;
+if (cmsChannel) {
+  cmsChannel.onmessage = (ev) => {
+    if (ev.data && ev.data.cms) {
+      homeCms = ev.data.cms;
+      renderHomeCms();
+    }
+  };
+}
+window.addEventListener("storage", (ev) => {
+  if (ev.key === "mcec_v5_home_cms" && ev.newValue) {
+    homeCms = JSON.parse(ev.newValue);
+    renderHomeCms();
+  }
+});
+
+function toYouTubeEmbed(url) {
+  const m = String(url || "").match(/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+  return m ? `https://www.youtube.com/embed/${m[1]}` : "";
+}
+
+function renderHomeCms() {
+  const hTitle = document.getElementById("cmsHeroTitle");
+  const hSub = document.getElementById("cmsHeroSubtitle");
+  const fText = document.getElementById("cmsFooterText");
+  if (hTitle) hTitle.textContent = homeCms.heroTitle || DEFAULT_HOME_CMS.heroTitle;
+  if (hSub) hSub.textContent = homeCms.heroSubtitle || DEFAULT_HOME_CMS.heroSubtitle;
+  if (fText) fText.textContent = homeCms.footerText || DEFAULT_HOME_CMS.footerText;
+
+  const tGrid = document.getElementById("cmsTrainingGrid");
+  if (tGrid) {
+    tGrid.innerHTML = (homeCms.trainingImages || []).map(src =>
+      `<div class="media-frame"><img src="${escapeHtml(src)}" alt="Training" /></div>`
+    ).join("");
+  }
+
+  const bGrid = document.getElementById("cmsBrochureGrid");
+  if (bGrid) {
+    bGrid.innerHTML = (homeCms.brochureImages || []).map(src =>
+      `<div class="media-frame"><img src="${escapeHtml(src)}" alt="Brochure" /></div>`
+    ).join("");
+  }
+
+  const vBox = document.getElementById("cmsVideoBox");
+  if (vBox) {
+    vBox.innerHTML = (homeCms.videos || []).map(v => {
+      if (v.type === "youtube") {
+        return `<div class="media-frame"><iframe src="${escapeHtml(v.src)}" allowfullscreen></iframe></div>`;
+      }
+      if (v.type === "video") {
+        return `<div class="media-frame"><video src="${escapeHtml(v.src)}" controls playsinline></video></div>`;
+      }
+      return `<div class="media-frame"><img src="${escapeHtml(v.src)}" alt="Video Preview" /></div>`;
+    }).join("");
+  }
+
+  renderCmsManageLists();
+}
+
+function renderCmsManageLists() {
+  const tList = document.getElementById("cmsTrainingManageList");
+  const bList = document.getElementById("cmsBrochureManageList");
+  const vList = document.getElementById("cmsVideoManageList");
+  if (tList) {
+    tList.innerHTML = (homeCms.trainingImages || []).map((src, i) => `
+      <div class="cms-item-card">
+        <img src="${escapeHtml(src)}" />
+        <button class="btn-danger" onclick="removeCmsMedia('training', ${i})">Remove</button>
+      </div>
+    `).join("");
+  }
+  if (bList) {
+    bList.innerHTML = (homeCms.brochureImages || []).map((src, i) => `
+      <div class="cms-item-card">
+        <img src="${escapeHtml(src)}" />
+        <button class="btn-danger" onclick="removeCmsMedia('brochure', ${i})">Remove</button>
+      </div>
+    `).join("");
+  }
+  if (vList) {
+    vList.innerHTML = (homeCms.videos || []).map((v, i) => `
+      <div class="cms-item-card">
+        ${v.type === "video" ? `<video src="${escapeHtml(v.src)}" muted></video>` : `<img src="${v.type === "youtube" ? "assets/promo-video.svg" : escapeHtml(v.src)}" />`}
+        <button class="btn-danger" onclick="removeCmsVideo(${i})">Remove</button>
+      </div>
+    `).join("");
+  }
+}
+
+async function saveHomeCmsImmediate() {
+  localStorage.setItem("mcec_v5_home_cms", JSON.stringify(homeCms));
+  if (cmsChannel) cmsChannel.postMessage({ cms: homeCms });
+  renderHomeCms();
+  if (supabaseClient) {
+    try {
+      await supabaseClient.from("portal_settings").upsert({
+        key: "home_cms_v5",
+        value_json: homeCms,
+        updated_at: new Date().toISOString()
+      });
+    } catch (_) {}
+  }
+}
+
+function loadCmsEditorForm() {
+  const t = document.getElementById("cmsHeroTitleInput");
+  const s = document.getElementById("cmsHeroSubInput");
+  const f = document.getElementById("cmsFooterInput");
+  if (t) t.value = homeCms.heroTitle || "";
+  if (s) s.value = homeCms.heroSubtitle || "";
+  if (f) f.value = homeCms.footerText || "";
+  renderCmsManageLists();
+}
+
+async function saveCmsTextLive() {
+  homeCms.heroTitle = document.getElementById("cmsHeroTitleInput").value.trim() || DEFAULT_HOME_CMS.heroTitle;
+  homeCms.heroSubtitle = document.getElementById("cmsHeroSubInput").value.trim() || DEFAULT_HOME_CMS.heroSubtitle;
+  homeCms.footerText = document.getElementById("cmsFooterInput").value.trim() || DEFAULT_HOME_CMS.footerText;
+  await saveHomeCmsImmediate();
+  alert("Home Page text updated immediately!");
+}
+
+async function resetCmsDefaults() {
+  homeCms = JSON.parse(JSON.stringify(DEFAULT_HOME_CMS));
+  await saveHomeCmsImmediate();
+  loadCmsEditorForm();
+  alert("Reset Home Page to default media & text.");
+}
+
+async function addCmsMedia(kind) {
+  const fileEl = document.getElementById(kind === "training" ? "cmsTrainingFile" : "cmsBrochureFile");
+  const urlEl = document.getElementById(kind === "training" ? "cmsTrainingUrl" : "cmsBrochureUrl");
+  let src = await fileToDataUrl(fileEl);
+  if (!src) src = (urlEl.value || "").trim();
+  if (!src) return alert("Choose an image file or paste an image URL.");
+  if (kind === "training") homeCms.trainingImages.push(src);
+  else homeCms.brochureImages.push(src);
+  fileEl.value = "";
+  urlEl.value = "";
+  await saveHomeCmsImmediate();
+}
+
+async function removeCmsMedia(kind, idx) {
+  if (kind === "training") homeCms.trainingImages.splice(idx, 1);
+  else homeCms.brochureImages.splice(idx, 1);
+  await saveHomeCmsImmediate();
+}
+
+async function addCmsVideo() {
+  const fileEl = document.getElementById("cmsVideoFile");
+  const urlEl = document.getElementById("cmsVideoUrl");
+  let src = await fileToDataUrl(fileEl);
+  let type = "video";
+  if (!src) {
+    const raw = (urlEl.value || "").trim();
+    if (!raw) return alert("Upload a video file or paste a YouTube/MP4 link.");
+    const yt = toYouTubeEmbed(raw);
+    if (yt) { src = yt; type = "youtube"; }
+    else { src = raw; type = "video"; }
+  }
+  homeCms.videos.push({ type, src });
+  fileEl.value = "";
+  urlEl.value = "";
+  await saveHomeCmsImmediate();
+}
+
+async function removeCmsVideo(idx) {
+  homeCms.videos.splice(idx, 1);
+  await saveHomeCmsImmediate();
+}
+
+// Extend TAB_LABELS & DEFAULT_VISIBILITY for homeCms
+TAB_LABELS.homeCms = "Home Page Editor (Live)";
+DEFAULT_VISIBILITY.subbranch.homeCms = false;
+DEFAULT_VISIBILITY.staff.homeCms = false;
+DEFAULT_VISIBILITY.student.homeCms = false;
+
+// Patch handleLogin to also loadCmsEditorForm
+const _origHandleLogin = handleLogin;
+handleLogin = function(e) {
+  _origHandleLogin(e);
+  loadCmsEditorForm();
+};
+
+// Initial render
+renderHomeCms();
+
+
+// ---------- Integrated v10.5 Official A4 Certificate Sync ----------
+let certCustomPhoto = "";
+let certCustomQr = "";
+
+function initCertWatermarkLines() {
+  const wm = document.getElementById("certWatermarkBg");
+  if (!wm || wm.dataset.ready) return;
+  const rowText = "Maruthi Computer Education Center  •  ".repeat(6);
+  let html = "";
+  for (let i = 0; i < 46; i++) {
+    html += `<div class="wm-line">${i % 2 === 1 ? "   " : ""}${rowText}</div>`;
+  }
+  wm.innerHTML = html;
+  wm.dataset.ready = "1";
+}
+
+function renderCertBarcode(codeStr) {
+  const svg = document.getElementById("certBarcodeSvg");
+  const label = document.getElementById("certBarcodeText");
+  if (!svg || !label) return;
+  const clean = String(codeStr || "2026041903").toUpperCase().replace(/[^A-Z0-9\-\.\ \$\/\+\%]/g, "");
+  label.textContent = `*${clean}*`;
+  const patterns = {
+    "0":"101001101101","1":"110100101011","2":"101100101011","3":"110110010101",
+    "4":"101001101011","5":"101001101101","6":"101100110101","7":"101001011011",
+    "8":"110100101101","9":"101100101101","A":"110101001011","B":"101101001011",
+    "C":"110110100101","D":"101011001011","E":"110101100101","F":"101101100101",
+    "G":"101010011011","H":"110101001101","I":"101101001101","J":"101011001101",
+    "K":"110101010011","L":"101101010011","M":"110110101001","N":"101011010011",
+    "O":"110101101001","P":"101101101001","Q":"101010110011","R":"110101011001",
+    "S":"101101011001","T":"101011011001","U":"110010101011","V":"100110101011",
+    "W":"110011010101","X":"100101101011","Y":"110010110101","Z":"100110110101",
+    "-":"100101011011",".":"110010101101"," ":"100110101101","*":"100101101101"
+  };
+  const seq = `*${clean}*`;
+  let bits = "";
+  for (const ch of seq) bits += (patterns[ch] || patterns["0"]) + "0";
+  svg.setAttribute("viewBox", `0 0 ${bits.length} 36`);
+  let rects = `<rect width="${bits.length}" height="36" fill="#ffffff"/>`;
+  for (let i = 0; i < bits.length; i++) {
+    if (bits[i] === "1") rects += `<rect x="${i}" y="0" width="1" height="36" fill="#000000"/>`;
+  }
+  svg.innerHTML = rects;
+}
+
+function splitCertCourseLines(fullText) {
+  const c1 = document.getElementById("certOutCourse1");
+  const c2 = document.getElementById("certOutCourse2");
+  if (!c1 || !c2) return;
+  const words = String(fullText || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) { c1.textContent = ""; c2.textContent = ""; return; }
+  const maxW = Math.max(120, (c1.clientWidth || 420) - 18);
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  ctx.font = "800 15px Arial, Helvetica, sans-serif";
+  let line1 = "";
+  let idx = words.length;
+  for (let i = 0; i < words.length; i++) {
+    const cand = line1 ? line1 + " " + words[i] : words[i];
+    if (ctx.measureText(cand).width + cand.length * 0.4 <= maxW || i === 0) line1 = cand;
+    else { idx = i; break; }
+  }
+  c1.textContent = line1;
+  c2.textContent = words.slice(idx).join(" ");
+}
+
+function syncCertificateFromStudent() {
+  initCertWatermarkLines();
+  const sel = document.getElementById("certStudentSelect");
+  const reg = sel ? sel.value : "";
+  const s = students.find(x => x.regNo === reg) || students[0];
+  if (!s) return;
+  certCustomPhoto = "";
+  certCustomQr = "";
+  const { grade } = calcGrade(s.marks || {});
+  const issueDate = s.issueDate || new Date().toISOString().slice(0, 10);
+  const duration = (s.admissionDate ? `${s.admissionDate} TO ${issueDate}` : `2026-01-01 TO ${issueDate}`);
+  const certNo = s.certNo || ("CERT" + String(s.regNo || "").replace(/\D/g, "") || "2026041903");
+
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  setVal("certInRegNo", s.regNo);
+  setVal("certInCertNo", certNo);
+  setVal("certInName", s.name);
+  setVal("certInCourse", s.course);
+  setVal("certInDuration", duration);
+  setVal("certInGrade", grade);
+  setVal("certInDate", issueDate);
+
+  const photoEl = document.getElementById("certPhoto");
+  if (photoEl) photoEl.src = s.photo || AVATAR_SVG;
+  updateCertificatePreview();
+}
+
+function resetCertificateOverride() {
+  syncCertificateFromStudent();
+}
+
+function updateCertificatePreview() {
+  initCertWatermarkLines();
+  const regNo = (document.getElementById("certInRegNo") || {}).value || "";
+  const certNo = (document.getElementById("certInCertNo") || {}).value || "";
+  const name = (document.getElementById("certInName") || {}).value || "";
+  const course = (document.getElementById("certInCourse") || {}).value || "";
+  const duration = (document.getElementById("certInDuration") || {}).value || "";
+  const grade = (document.getElementById("certInGrade") || {}).value || "";
+  const dateVal = (document.getElementById("certInDate") || {}).value || "";
+
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt("certOutRegNo", regNo);
+  setTxt("certOutCertNo", certNo);
+  setTxt("certOutName", name);
+  setTxt("certOutDuration", duration);
+  setTxt("certOutGrade", grade);
+  setTxt("certOutDate", dateVal);
+
+  splitCertCourseLines(course);
+  renderCertBarcode(certNo);
+
+  const qrBox = document.getElementById("certQr");
+  if (qrBox) {
+    if (certCustomQr) {
+      qrBox.innerHTML = `<img src="${certCustomQr}" alt="QR Code" />`;
+    } else {
+      qrBox.innerHTML = "";
+      if (window.QRCode) {
+        new QRCode(qrBox, { text: `MCEC-CERT|${regNo}|${certNo}|${name}|${course}|${grade}`, width: 96, height: 96 });
+      }
+    }
+  }
+}
+
+async function handleCertImageUpload(input, kind) {
+  const dataUrl = await fileToDataUrl(input);
+  if (!dataUrl) return;
+  if (kind === "photo") {
+    certCustomPhoto = dataUrl;
+    const photoEl = document.getElementById("certPhoto");
+    if (photoEl) photoEl.src = dataUrl;
+  } else if (kind === "qr") {
+    certCustomQr = dataUrl;
+    updateCertificatePreview();
+  } else if (kind === "wm") {
+    const wmBox = document.getElementById("certCenterWatermark");
+    if (wmBox) {
+      wmBox.style.border = "none";
+      wmBox.innerHTML = `<img src="${dataUrl}" alt="Watermark Logo" />`;
+    }
+  }
+}
+
+function printOfficialCertificate() {
+  updateCertificatePreview();
+  window.print();
+}
+
+const _origRenderCertificate = renderCertificate;
+renderCertificate = function() {
+  syncCertificateFromStudent();
+};
+
+
+// ---------- Integrated Official A4 Statement of Marks Card Sync ----------
+let mcCustomPhoto = "";
+let mcCustomQr = "";
+let mcSubjects = [
+  { code: "MCEC-101", name: "Fundamentals & Operating System", max: 100, theory: 50, practical: 38 },
+  { code: "MCEC-102", name: "MS Office / Tally Prime / DTP", max: 100, theory: 52, practical: 40 },
+  { code: "MCEC-103", name: "Practical Lab Examination", max: 100, theory: 45, practical: 50 },
+  { code: "MCEC-104", name: "Internet, Viva & Project", max: 100, theory: 44, practical: 45 }
+];
+
+function initMcWatermarkLines() {
+  const wm = document.getElementById("mcWatermarkBg");
+  if (!wm || wm.dataset.ready) return;
+  const rowText = "Maruthi Computer Education Center  •  ".repeat(6);
+  let html = "";
+  for (let i = 0; i < 46; i++) {
+    html += `<div class="wm-line">${i % 2 === 1 ? "   " : ""}${rowText}</div>`;
+  }
+  wm.innerHTML = html;
+  wm.dataset.ready = "1";
+}
+
+function renderMcBarcode(codeStr) {
+  const svg = document.getElementById("mcBarcodeSvg");
+  const label = document.getElementById("mcBarcodeText");
+  if (!svg || !label) return;
+  const clean = String(codeStr || "2026041903").toUpperCase().replace(/[^A-Z0-9\-\.\ \$\/\+\%]/g, "");
+  label.textContent = `*${clean}*`;
+  const patterns = {
+    "0":"101001101101","1":"110100101011","2":"101100101011","3":"110110010101",
+    "4":"101001101011","5":"110100110101","6":"101100110101","7":"101001011011",
+    "8":"110100101101","9":"101100101101","A":"110101001011","B":"101101001011",
+    "C":"110110100101","D":"101011001011","E":"110101100101","F":"101101100101",
+    "G":"101010011011","H":"110101001101","I":"101101001101","J":"101011001101",
+    "K":"110101010011","L":"101101010011","M":"110110101001","N":"101011010011",
+    "O":"110101101001","P":"101101101001","Q":"101010110011","R":"110101011001",
+    "S":"101101011001","T":"101011011001","U":"110010101011","V":"100110101011",
+    "W":"110011010101","X":"100101101011","Y":"110010110101","Z":"100110110101",
+    "-":"100101011011",".":"110010101101"," ":"100110101101","*":"100101101101"
+  };
+  const seq = `*${clean}*`;
+  let bits = "";
+  for (const ch of seq) bits += (patterns[ch] || patterns["0"]) + "0";
+  svg.setAttribute("viewBox", `0 0 ${bits.length} 32`);
+  let rects = `<rect width="${bits.length}" height="32" fill="#ffffff"/>`;
+  for (let i = 0; i < bits.length; i++) {
+    if (bits[i] === "1") rects += `<rect x="${i}" y="0" width="1" height="32" fill="#000000"/>`;
+  }
+  svg.innerHTML = rects;
+}
+
+function renderMcSubjectsEditor() {
+  const list = document.getElementById("mcSubjectsEditorList");
+  if (!list) return;
+  list.innerHTML = "";
+  mcSubjects.forEach((sub, idx) => {
+    const div = document.createElement("div");
+    div.className = "mc-subject-item";
+    div.innerHTML = `
+      <div class="mc-subject-top">
+        <input type="text" value="${escapeHtml(sub.code)}" placeholder="Code" oninput="updateMcSubject(${idx},'code',this.value)" style="max-width:78px;">
+        <input type="text" value="${escapeHtml(sub.name)}" placeholder="Subject Name" oninput="updateMcSubject(${idx},'name',this.value)">
+        <button type="button" class="mc-btn-mini mc-btn-del" onclick="deleteMcSubject(${idx})">&times;</button>
+      </div>
+      <div class="mc-subject-marks">
+        <input type="number" value="${sub.max}" title="Max" oninput="updateMcSubject(${idx},'max',this.value)">
+        <input type="number" value="${sub.theory}" title="Theory" oninput="updateMcSubject(${idx},'theory',this.value)">
+        <input type="number" value="${sub.practical}" title="Practical" oninput="updateMcSubject(${idx},'practical',this.value)">
+        <input type="text" value="${(Number(sub.theory)||0)+(Number(sub.practical)||0)}" readonly style="background:#e2e8f0;">
+      </div>
+    `;
+    list.appendChild(div);
+  });
+  renderMcTable();
+}
+
+function updateMcSubject(idx, key, val) {
+  mcSubjects[idx][key] = (key === "code" || key === "name") ? val : (Number(val) || 0);
+  renderMcSubjectsEditor();
+}
+
+function addMcSubjectRow() {
+  mcSubjects.push({ code: `MCEC-10${mcSubjects.length + 1}`, name: "New Module", max: 100, theory: 40, practical: 40 });
+  renderMcSubjectsEditor();
+}
+
+function deleteMcSubject(idx) {
+  if (mcSubjects.length <= 1) return;
+  mcSubjects.splice(idx, 1);
+  renderMcSubjectsEditor();
+}
+
+function renderMcTable() {
+  const tbody = document.getElementById("mcTableBody");
+  if (!tbody) return;
+  let html = "", sumMax = 0, sumTh = 0, sumPr = 0, sumTot = 0;
+
+  mcSubjects.forEach((s, i) => {
+    const maxM = Number(s.max) || 0;
+    const th = Number(s.theory) || 0;
+    const pr = Number(s.practical) || 0;
+    const tot = th + pr;
+    sumMax += maxM; sumTh += th; sumPr += pr; sumTot += tot;
+    html += `
+      <tr>
+        <td class="col-center">${i + 1}</td>
+        <td class="col-code">${escapeHtml(s.code)}</td>
+        <td>${escapeHtml(s.name)}</td>
+        <td class="col-center">${maxM}</td>
+        <td class="col-center">${th}</td>
+        <td class="col-center">${pr}</td>
+        <td class="col-center" style="font-weight:900;">${tot}</td>
+      </tr>
+    `;
+  });
+
+  html += `
+    <tr class="summary-row">
+      <td colspan="3" style="text-align:right;padding-right:10px;">TOTAL MARKS</td>
+      <td class="col-center">${sumMax}</td>
+      <td class="col-center">${sumTh}</td>
+      <td class="col-center">${sumPr}</td>
+      <td class="col-center">${sumTot}</td>
+    </tr>
+  `;
+  tbody.innerHTML = html;
+
+  const pct = sumMax > 0 ? (sumTot / sumMax) * 100 : 0;
+  const gtEl = document.getElementById("mcGrandTotal");
+  const pctEl = document.getElementById("mcPct");
+  const resEl = document.getElementById("mcResultText");
+  const gradeInp = document.getElementById("mcInGrade");
+  const gradeOut = document.getElementById("mcGrade");
+
+  if (gtEl) gtEl.textContent = `${sumTot} / ${sumMax}`;
+  if (pctEl) pctEl.textContent = `${pct.toFixed(2)}%`;
+
+  let autoGrade = "C", res = "PASS";
+  if (pct >= 75) { autoGrade = "A"; res = "DISTINCTION"; }
+  else if (pct >= 65) { autoGrade = "B"; res = "FIRST CLASS"; }
+  else if (pct >= 50) { autoGrade = "C"; res = "SECOND CLASS"; }
+  else { autoGrade = "F"; res = "FAIL"; }
+
+  if (gradeInp && !gradeInp.dataset.manual) gradeInp.value = autoGrade;
+  if (gradeOut) gradeOut.textContent = (gradeInp && gradeInp.value) || autoGrade;
+  if (resEl) {
+    resEl.textContent = res;
+    resEl.style.color = pct >= 50 ? "#15803d" : "#dc2626";
+  }
+}
+
+function syncMarksCardFromStudent() {
+  initMcWatermarkLines();
+  const sel = document.getElementById("mcStudentSelect");
+  const reg = sel ? sel.value : "";
+  const s = students.find(x => x.regNo === reg) || students[0];
+  if (!s) return;
+  mcCustomPhoto = "";
+  mcCustomQr = "";
+
+  const m = s.marks || { sub1: 0, sub2: 0, sub3: 0, sub4: 0 };
+  const splitMarks = (val) => {
+    const n = Number(val || 0);
+    const th = Math.round(n * 0.55);
+    return { theory: th, practical: Math.max(0, n - th) };
+  };
+  const s1 = splitMarks(m.sub1);
+  const s2 = splitMarks(m.sub2);
+  const s3 = splitMarks(m.sub3);
+  const s4 = splitMarks(m.sub4);
+
+  mcSubjects = [
+    { code: "MCEC-101", name: "Fundamentals & Operating System", max: 100, theory: s1.theory, practical: s1.practical },
+    { code: "MCEC-102", name: "MS Office / Tally Prime / DTP", max: 100, theory: s2.theory, practical: s2.practical },
+    { code: "MCEC-103", name: "Practical Lab Examination", max: 100, theory: s3.theory, practical: s3.practical },
+    { code: "MCEC-104", name: "Internet, Viva & Project", max: 100, theory: s4.theory, practical: s4.practical }
+  ];
+
+  const issueDate = s.issueDate || new Date().toISOString().slice(0, 10);
+  const duration = s.admissionDate ? `${s.admissionDate} TO ${issueDate}` : `2026-01-01 TO ${issueDate}`;
+  const certNo = s.certNo || ("CERT" + String(s.regNo || "").replace(/\D/g, "") || "2026041903");
+  const msNo = s.marksSheetNo || ("MS-" + String(s.regNo || "202601"));
+
+  const gradeInp = document.getElementById("mcInGrade");
+  if (gradeInp) delete gradeInp.dataset.manual;
+
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  setVal("mcInRegNo", s.regNo);
+  setVal("mcInMsNo", msNo);
+  setVal("mcInCertNo", certNo);
+  setVal("mcInName", s.name);
+  setVal("mcInFather", s.fatherName || "-");
+  setVal("mcInCourse", s.course);
+  setVal("mcInDuration", duration);
+  setVal("mcInDate", issueDate);
+
+  const photoEl = document.getElementById("mcPhoto");
+  if (photoEl) photoEl.src = s.photo || AVATAR_SVG;
+
+  renderMcSubjectsEditor();
+  applyMcPhotoPosition();
+  updateMarksCardPreview();
+}
+
+function resetMarksCardOverride() {
+  syncMarksCardFromStudent();
+}
+
+function updateMarksCardPreview() {
+  initMcWatermarkLines();
+  const regNo = (document.getElementById("mcInRegNo") || {}).value || "";
+  const msNo = (document.getElementById("mcInMsNo") || {}).value || "";
+  const certNo = (document.getElementById("mcInCertNo") || {}).value || "";
+  const name = (document.getElementById("mcInName") || {}).value || "";
+  const father = (document.getElementById("mcInFather") || {}).value || "";
+  const course = (document.getElementById("mcInCourse") || {}).value || "";
+  const duration = (document.getElementById("mcInDuration") || {}).value || "";
+  const grade = (document.getElementById("mcInGrade") || {}).value || "";
+  const dateVal = (document.getElementById("mcInDate") || {}).value || "";
+
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt("mcOutRegNo", regNo);
+  setTxt("mcOutMsNo", msNo);
+  setTxt("mcOutCertNo", certNo);
+  setTxt("mcOutName", name);
+  setTxt("mcOutFather", father);
+  setTxt("mcOutCourse", course);
+  setTxt("mcOutDuration", duration);
+  setTxt("mcGrade", grade);
+  setTxt("mcOutDate", dateVal);
+
+  renderMcBarcode(certNo || msNo);
+  renderMcTable();
+
+  const qrBox = document.getElementById("mcQr");
+  if (qrBox) {
+    if (mcCustomQr) {
+      qrBox.innerHTML = `<img src="${mcCustomQr}" alt="QR Code" />`;
+    } else {
+      qrBox.innerHTML = "";
+      if (window.QRCode) {
+        new QRCode(qrBox, { text: `MCEC-MARKS|${regNo}|${msNo}|${name}|${grade}`, width: 76, height: 76 });
+      }
+    }
+  }
+}
+
+async function handleMcImageUpload(input, kind) {
+  const dataUrl = await fileToDataUrl(input);
+  if (!dataUrl) return;
+  if (kind === "photo") {
+    mcCustomPhoto = dataUrl;
+    const photoEl = document.getElementById("mcPhoto");
+    if (photoEl) photoEl.src = dataUrl;
+  } else if (kind === "qr") {
+    mcCustomQr = dataUrl;
+    updateMarksCardPreview();
+  } else if (kind === "wm") {
+    const wmBox = document.getElementById("mcCenterWatermark");
+    if (wmBox) {
+      wmBox.style.border = "none";
+      wmBox.innerHTML = `<img src="${dataUrl}" alt="Watermark Logo" />`;
+    }
+  }
+}
+
+function applyMcPhotoPosition() {
+  const sel = document.getElementById("mcPhotoPosSelect");
+  const wrapper = document.getElementById("mcMetaWrapper");
+  const photoBox = document.getElementById("mcPhotoContainer");
+  const bottomRight = document.getElementById("mcBottomRight");
+  if (!sel || !wrapper || !photoBox || !bottomRight) return;
+  const pos = sel.value;
+  if (pos === "top-right") {
+    wrapper.style.flexDirection = "row";
+    if (photoBox.parentElement !== wrapper) wrapper.appendChild(photoBox);
+  } else if (pos === "top-left") {
+    wrapper.style.flexDirection = "row-reverse";
+    if (photoBox.parentElement !== wrapper) wrapper.appendChild(photoBox);
+  } else {
+    bottomRight.insertBefore(photoBox, bottomRight.firstChild);
+  }
+}
+
+function printOfficialMarksCard() {
+  updateMarksCardPreview();
+  window.print();
+}
+
+const _origRenderMarksCard = renderMarksCard;
+renderMarksCard = function() {
+  syncMarksCardFromStudent();
+};
+
+
+// ---------- Courses & Course Fees Management (Add / Update / Delete) ----------
+const DEFAULT_COURSES = [
+  { id: 1, name: "Basic Computer & MS Office", duration: "3 Months", fee: 3500 },
+  { id: 2, name: "Tally Prime with GST", duration: "3 Months", fee: 5000 },
+  { id: 3, name: "DCA", duration: "6 Months", fee: 8000 },
+  { id: 4, name: "PGDCA", duration: "12 Months", fee: 14000 },
+  { id: 5, name: "DTP", duration: "3 Months", fee: 4500 },
+  { id: 6, name: "Programming", duration: "6 Months", fee: 10000 },
+  { id: 7, name: "Nudi / Typing", duration: "2 Months", fee: 2500 }
+];
+
+let courses = JSON.parse(localStorage.getItem("mcec_v4_courses")) || DEFAULT_COURSES;
+
+function saveCourses() {
+  localStorage.setItem("mcec_v4_courses", JSON.stringify(courses));
+}
+
+function populateCourseDropdown() {
+  const sel = document.getElementById("admCourse");
+  if (!sel) return;
+  const currentVal = sel.value;
+  sel.innerHTML = courses.map(c =>
+    `<option value="${escapeHtml(c.name)}" data-fee="${Number(c.fee || 0)}">${escapeHtml(c.name)}${c.fee ? ` (₹${Number(c.fee).toLocaleString("en-IN")})` : ""}</option>`
+  ).join("");
+  if (currentVal && courses.some(c => c.name === currentVal)) {
+    sel.value = currentVal;
+  }
+  autoFillCourseFee();
+}
+
+function autoFillCourseFee() {
+  const sel = document.getElementById("admCourse");
+  const feeInput = document.getElementById("admFee");
+  if (!sel || !feeInput) return;
+  const found = courses.find(c => c.name === sel.value);
+  if (found && found.fee > 0) {
+    feeInput.value = found.fee;
+  }
+}
+
+function renderCourses() {
+  const tbody = document.getElementById("coursesTableBody");
+  if (!tbody) return;
+  if (!courses.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#64748b;">No courses added yet. Add a course above.</td></tr>`;
+    populateCourseDropdown();
+    return;
+  }
+  tbody.innerHTML = courses.map((c, idx) => `
+    <tr>
+      <td>${idx + 1}</td>
+      <td><b>${escapeHtml(c.name)}</b></td>
+      <td>${escapeHtml(c.duration || "-")}</td>
+      <td>${c.fee > 0 ? `<b>₹${Number(c.fee).toLocaleString("en-IN")}</b>` : `<span class="pill pill-red">No Fee Set</span>`}</td>
+      <td>
+        <button class="btn-secondary btn-sm" onclick="editCourseFee(${c.id})">Create / Edit Fee</button>
+        ${c.fee > 0 ? `<button class="btn-danger btn-sm" onclick="deleteCourseFee(${c.id})">Del Fee</button>` : ""}
+      </td>
+      <td>
+        <button class="btn-danger btn-sm" onclick="deleteCourse(${c.id})">Delete Course</button>
+      </td>
+    </tr>
+  `).join("");
+  populateCourseDropdown();
+}
+
+function addCourse(e) {
+  e.preventDefault();
+  const name = document.getElementById("newCourseName").value.trim();
+  const duration = document.getElementById("newCourseDuration").value.trim() || "-";
+  const fee = Number(document.getElementById("newCourseFee").value || 0);
+  if (!name) return alert("Please enter a course name.");
+  if (courses.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+    return alert("This course already exists!");
+  }
+  courses.push({ id: Date.now(), name, duration, fee });
+  saveCourses();
+  e.target.reset();
+  renderCourses();
+  alert(`Course "${name}" added with fee ₹${fee.toLocaleString("en-IN")}!`);
+}
+
+function editCourseFee(id) {
+  const c = courses.find(x => x.id === id);
+  if (!c) return;
+  const val = prompt(`Enter Course Fee (₹) for "${c.name}":`, c.fee || 0);
+  if (val === null) return;
+  const num = Number(val);
+  if (isNaN(num) || num < 0) return alert("Please enter a valid fee amount.");
+  c.fee = num;
+  saveCourses();
+  renderCourses();
+  alert(`Fee updated for "${c.name}" to ₹${num.toLocaleString("en-IN")}`);
+}
+
+function deleteCourseFee(id) {
+  const c = courses.find(x => x.id === id);
+  if (!c) return;
+  if (!confirm(`Delete fee for "${c.name}"? (Sets fee to ₹0)`)) return;
+  c.fee = 0;
+  saveCourses();
+  renderCourses();
+}
+
+function deleteCourse(id) {
+  const c = courses.find(x => x.id === id);
+  if (!c) return;
+  if (!confirm(`Delete course "${c.name}" permanently?`)) return;
+  courses = courses.filter(x => x.id !== id);
+  saveCourses();
+  renderCourses();
+}
+
+// Hook into renderAll so courses & dropdown stay in sync
+const _origRenderAll = renderAll;
+renderAll = function() {
+  _origRenderAll();
+  renderCourses();
+};
+
+// Initial course dropdown load
+populateCourseDropdown();
+document.addEventListener("click", (e) => {
+  if (window.innerWidth > 768) return;
+  const navItem = e.target.closest(".sidebar a, .sidebar button, .nav-menu a, .nav-menu button, [class*='nav'] li");
+  if (!navItem) return;
+
+  setTimeout(() => {
+    document.querySelectorAll(".table-wrap, .table-responsive, table").forEach(el => {
+      el.scrollLeft = 0;
+    });
+    const main = document.querySelector(".main-content, .content, main");
+    if (main) main.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, 120);
+});
