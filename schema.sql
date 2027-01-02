@@ -1,3 +1,69 @@
+-- Additional tables referenced by app.js for full ERP sync
+CREATE TABLE IF NOT EXISTS app_settings (
+  id TEXT PRIMARY KEY,
+  admin_user TEXT NOT NULL DEFAULT 'admin',
+  admin_pass TEXT NOT NULL DEFAULT 'admin123',
+  staff_user TEXT NOT NULL DEFAULT 'staff',
+  staff_pass TEXT NOT NULL DEFAULT 'staff123',
+  student_default_pass TEXT NOT NULL DEFAULT '1234',
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+INSERT INTO app_settings (id, admin_user, admin_pass, staff_user, staff_pass, student_default_pass)
+VALUES ('main', 'admin', 'admin123', 'staff', 'staff123', '1234')
+ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS students (
+  reg_no TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  father_name TEXT,
+  course TEXT,
+  phone TEXT,
+  total_fee NUMERIC DEFAULT 0,
+  paid_fee NUMERIC DEFAULT 0,
+  exam_status TEXT DEFAULT 'Not Appeared',
+  course_status TEXT DEFAULT 'Pursuing',
+  marks_card_status TEXT DEFAULT 'Not Issued',
+  data_json JSONB,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS exam_results (
+  id BIGSERIAL PRIMARY KEY,
+  reg_no TEXT NOT NULL,
+  exam_date DATE,
+  score NUMERIC DEFAULT 0,
+  max_score NUMERIC DEFAULT 0,
+  is_timeout BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS exam_locks (
+  id TEXT PRIMARY KEY,
+  reg_no TEXT NOT NULL,
+  exam_date DATE,
+  status TEXT DEFAULT 'COMPLETED',
+  attempt_count INTEGER DEFAULT 1,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE app_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE students ENABLE ROW LEVEL SECURITY;
+ALTER TABLE exam_results ENABLE ROW LEVEL SECURITY;
+ALTER TABLE exam_locks ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow anon access for app_settings" ON app_settings;
+CREATE POLICY "Allow anon access for app_settings" ON app_settings FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow anon access for students" ON students;
+CREATE POLICY "Allow anon access for students" ON students FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow anon access for exam_results" ON exam_results;
+CREATE POLICY "Allow anon access for exam_results" ON exam_results FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow anon access for exam_locks" ON exam_locks;
+CREATE POLICY "Allow anon access for exam_locks" ON exam_locks FOR ALL USING (true) WITH CHECK (true);
+
 -- Maruthi Computer Education Center v6 - Supabase Schema
 CREATE TABLE IF NOT EXISTS branch_teachers (
   id TEXT PRIMARY KEY,
