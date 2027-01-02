@@ -1,8 +1,0 @@
-{
-  "name": "Remix EduTech Institute Web Portal",
-  "description": "A fully responsive frontend and backend website tailored specifically for computer education institutes.",
-  "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
-}
