@@ -1000,6 +1000,14 @@
         <div><label>Course Status</label><select id="editStuCourseStatus"><option>Pursuing</option><option>Completed</option><option>Not Attended</option></select></div>
         <div><label>Card Status</label><select id="editStuCardStatus"><option>Not Issued</option><option>Issued</option></select></div>
         <div><label>Address</label><input type="text" id="editStuAddress" /></div>
+        <div style="grid-column:1/-1;">
+          <label>Student Photo</label>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:4px;">
+            <img id="editStuPhotoPreview" src="" alt="Student Photo" class="thumb" style="width:64px;height:76px;border-radius:6px;border:1.5px solid #1b365d;" />
+            <input type="file" id="editStuPhoto" accept="image/*" onchange="previewEditStudentPhoto(this)" style="flex:1;min-width:190px;" />
+            <button type="button" class="btn-secondary btn-sm" onclick="clearEditStudentPhoto()">Remove Photo</button>
+          </div>
+        </div>
         <div style="grid-column:1/-1;"><button type="submit" class="btn-primary full-width">Save Changes</button></div>
       </form>
     </div>

@@ -460,7 +460,28 @@ function openEditStudentModal(regNo) {
   document.getElementById("editStuCourseStatus").value = s.courseStatus || "Pursuing";
   document.getElementById("editStuCardStatus").value = s.marksCardStatus || "Not Issued";
   document.getElementById("editStuAddress").value = s.address || "";
+  window.editStuPhotoDataUrl = s.photo || "";
+  const photoPrev = document.getElementById("editStuPhotoPreview");
+  if (photoPrev) photoPrev.src = s.photo || AVATAR_SVG;
+  const photoInput = document.getElementById("editStuPhoto");
+  if (photoInput) photoInput.value = "";
   document.getElementById("editStudentModal").classList.remove("hidden");
+}
+
+async function previewEditStudentPhoto(input) {
+  const dataUrl = await fileToDataUrl(input);
+  if (!dataUrl) return;
+  window.editStuPhotoDataUrl = dataUrl;
+  const photoPrev = document.getElementById("editStuPhotoPreview");
+  if (photoPrev) photoPrev.src = dataUrl;
+}
+
+function clearEditStudentPhoto() {
+  window.editStuPhotoDataUrl = "";
+  const photoPrev = document.getElementById("editStuPhotoPreview");
+  if (photoPrev) photoPrev.src = AVATAR_SVG;
+  const photoInput = document.getElementById("editStuPhoto");
+  if (photoInput) photoInput.value = "";
 }
 
 function closeEditStudentModal() {
@@ -492,6 +513,12 @@ async function saveEditedStudent(e) {
   s.courseStatus = document.getElementById("editStuCourseStatus").value;
   s.marksCardStatus = document.getElementById("editStuCardStatus").value;
   s.address = document.getElementById("editStuAddress").value.trim();
+  const editPhotoInput = document.getElementById("editStuPhoto");
+  if (editPhotoInput && editPhotoInput.files && editPhotoInput.files[0]) {
+    s.photo = await fileToDataUrl(editPhotoInput);
+  } else {
+    s.photo = window.editStuPhotoDataUrl || "";
+  }
 
   saveLocal();
   const sb = (typeof getActiveSupabase === "function") ? getActiveSupabase() : supabaseClient;
