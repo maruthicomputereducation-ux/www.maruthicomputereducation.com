@@ -26,6 +26,7 @@ const TAB_LABELS = {
   students: "Students Register",
   attendance: "Attendance Register",
   marks: "Marks & Status Entry",
+  bulkStudents: "Bulk Students Upload",
   courses: "Courses & Fees",
   fees: "Fees Status (Wise)",
   expenses: "Expenses Entry",
@@ -3836,4 +3837,206 @@ showTab = function (tabId, btn) {
   const activePane = Array.from(document.querySelectorAll(".tab-pane")).find(p => !p.classList.contains("hidden"));
   const actualTab = activePane ? activePane.id.replace(/^tab-/, "") : tabId;
   updateErpBreadcrumb(actualTab);
+};
+
+
+// =========================================================================
+// BULK ADMITTED STUDENTS UPLOAD (Admin -> Students & Academics)
+// =========================================================================
+let bulkParsedRows = [];
+
+function populateBulkCourseDropdown() {
+  const sel = document.getElementById("bulkDefaultCourse");
+  if (!sel) return;
+  const list = (typeof courses !== "undefined" && Array.isArray(courses) && courses.length)
+    ? courses
+    : [{ name: "Tally Prime with GST", fee: 5000 }];
+  sel.innerHTML = list.map(c => `<option value="${escapeHtml(c.name)}" data-fee="${Number(c.fee || 0)}">${escapeHtml(c.name)}</option>`).join("");
+}
+
+function downloadBulkStudentTemplate() {
+  const headers = [
+    "appNo,name,fatherName,motherName,dob,gender,phone,email,qualification,branch,course,batch,totalFee,paidFee,address",
+    "APP101,Anitha Rao,Raghavendra,Suma,2004-03-15,Female,9845001122,anitha@example.com,B.Com,Main,Tally Prime with GST,Morning,5000,2500,Mariyammanahalli",
+    "APP102,Vikram Gowda,Prakash,Kavitha,2002-08-21,Male,9845003344,vikram@example.com,PUC,SUB01,DCA,Evening,8000,4000,Thambrahalli"
+  ].join("\n");
+  const blob = new Blob([headers], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "bulk_students_template.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+  if (typeof showGreenSuccessBox === "function") showGreenSuccessBox("Downloaded bulk_students_template.csv");
+}
+
+function exportStudentsCsv() {
+  const cols = ["regNo","applicationNo","name","fatherName","motherName","dob","gender","phone","email","qualification","branch","course","batch","totalFee","paidFee","courseStatus","examStatus","marksCardStatus","address"];
+  const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [cols.join(",")];
+  (students || []).forEach(s => lines.push(cols.map(c => esc(s[c])).join(",")));
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `students_export_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  if (typeof showGreenSuccessBox === "function") showGreenSuccessBox(`Exported ${(students || []).length} students to CSV.`);
+}
+
+function parseCsvLine(line, delimiter = ",") {
+  const out = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+      else inQuotes = !inQuotes;
+    } else if (ch === delimiter && !inQuotes) {
+      out.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function handleBulkStudentFileChange(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const ta = document.getElementById("bulkStudentCsvText");
+    if (ta) ta.value = String(reader.result || "");
+    previewBulkStudents();
+  };
+  reader.readAsText(file);
+}
+
+function previewBulkStudents() {
+  populateBulkCourseDropdown();
+  const raw = (document.getElementById("bulkStudentCsvText")?.value || "").trim();
+  const tbody = document.getElementById("bulkPreviewTableBody");
+  const summary = document.getElementById("bulkImportSummary");
+  bulkParsedRows = [];
+  if (!raw) {
+    if (tbody) tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;color:#64748b;">No CSV rows found.</td></tr>`;
+    if (summary) summary.textContent = "";
+    return;
+  }
+  const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const delimiter = lines[0].includes("\t") ? "\t" : ",";
+  const firstCols = parseCsvLine(lines[0], delimiter).map(c => c.toLowerCase());
+  const hasHeader = firstCols.includes("name") || firstCols.includes("phone") || firstCols.includes("appno");
+  const dataLines = hasHeader ? lines.slice(1) : lines;
+
+  const defBranch = (document.getElementById("bulkDefaultBranch")?.value || "Main").trim() || "Main";
+  const defCourse = (document.getElementById("bulkDefaultCourse")?.value || "Tally Prime with GST").trim();
+  const defBatch = (document.getElementById("bulkDefaultBatch")?.value || "Regular").trim() || "Regular";
+  const courseObj = (typeof courses !== "undefined" ? courses : []).find(c => c.name === defCourse);
+  const defFee = Number(courseObj?.fee || 0);
+
+  const runningStudents = [...(students || [])];
+  dataLines.forEach((line, idx) => {
+    const cols = parseCsvLine(line, delimiter);
+    const appNo = cols[0] || `BULK-${idx + 1}`;
+    const name = cols[1] || "";
+    const fatherName = cols[2] || "";
+    const motherName = cols[3] || "";
+    const dob = cols[4] || "";
+    const gender = cols[5] || "Male";
+    const phone = cols[6] || "";
+    const email = cols[7] || "";
+    const qualification = cols[8] || "";
+    const branch = (cols[9] || defBranch).trim().toUpperCase() || "MAIN";
+    const courseName = cols[10] || defCourse;
+    const batch = cols[11] || defBatch;
+    const totalFee = cols[12] !== undefined && cols[12] !== "" ? Number(cols[12]) || 0 : defFee;
+    const paidFee = cols[13] !== undefined && cols[13] !== "" ? Number(cols[13]) || 0 : 0;
+    const address = cols[14] || "";
+    if (!name || !phone) return;
+
+    const year = new Date().getFullYear();
+    const cleanBranch = branch.replace(/[^A-Z0-9]/g, "") || "MAIN";
+    const prefix = cleanBranch === "MAIN" ? `MC${year}` : `${cleanBranch}${year}`;
+    const used = new Set(runningStudents.map(s => String(s.regNo || "").toUpperCase()));
+    let seq = 1;
+    let regNo = `${prefix}${String(seq).padStart(4, "0")}`;
+    while (used.has(regNo)) { seq++; regNo = `${prefix}${String(seq).padStart(4, "0")}`; }
+
+    const record = {
+      applicationNo: appNo, regNo, name, fatherName, motherName, dob, gender, phone, email, qualification,
+      aadhaar: "", branch, address, course: courseName, batch,
+      admissionDate: new Date().toISOString().slice(0, 10),
+      totalFee, paidFee, examStatus: "Not Appeared", courseStatus: "Pursuing", marksCardStatus: "Not Issued",
+      issueDate: "", customPassword: "", marks: { sub1: 0, sub2: 0, sub3: 0, sub4: 0 },
+      photo: "", docId: "", docEdu: ""
+    };
+    runningStudents.push(record);
+    bulkParsedRows.push(record);
+  });
+
+  if (tbody) {
+    tbody.innerHTML = bulkParsedRows.length ? bulkParsedRows.map((r, i) => `
+      <tr>
+        <td>${i + 1}</td><td>${escapeHtml(r.applicationNo)}</td><td><b>${escapeHtml(r.regNo)}</b></td>
+        <td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.fatherName || "-")}</td><td>${escapeHtml(r.phone)}</td>
+        <td>${escapeHtml(r.branch)}</td><td>${escapeHtml(r.course)}</td>
+        <td>₹${Number(r.totalFee || 0).toLocaleString("en-IN")}</td><td>₹${Number(r.paidFee || 0).toLocaleString("en-IN")}</td>
+        <td><span class="pill pill-green">Ready</span></td>
+      </tr>
+    `).join("") : `<tr><td colspan="11" style="text-align:center;color:#dc2626;">No valid rows found (Name and Phone are required).</td></tr>`;
+  }
+  if (summary) summary.textContent = `${bulkParsedRows.length} valid student row(s) ready to import.`;
+}
+
+async function importBulkStudents() {
+  if (!currentUser || currentUser.role !== "admin") return alert("Only Admin can bulk upload students.");
+  if (!bulkParsedRows.length) previewBulkStudents();
+  if (!bulkParsedRows.length) return alert("Please provide at least one valid student row (Name & Phone).");
+
+  const imported = [];
+  for (const row of bulkParsedRows) {
+    const cleanRow = Object.assign({}, row);
+    cleanRow.regNo = (typeof generateUniqueRegNo === "function") ? generateUniqueRegNo(cleanRow.branch || "MAIN") : cleanRow.regNo;
+    students.push(cleanRow);
+    imported.push(cleanRow);
+  }
+  saveLocal();
+
+  const sb = (typeof getActiveSupabase === "function") ? getActiveSupabase() : supabaseClient;
+  if (sb && imported.length) {
+    try {
+      const payload = imported.map(s => ({
+        reg_no: s.regNo, name: s.name, father_name: s.fatherName, course: s.course, phone: s.phone,
+        total_fee: s.totalFee, paid_fee: s.paidFee, exam_status: s.examStatus,
+        course_status: s.courseStatus, marks_card_status: s.marksCardStatus, data_json: s
+      }));
+      const { error } = await sb.from("students").upsert(payload);
+      if (error) console.error("Bulk Supabase upsert error:", error.message);
+    } catch (err) { console.error("Bulk Supabase exception:", err); }
+  }
+
+  bulkParsedRows = [];
+  const ta = document.getElementById("bulkStudentCsvText");
+  const fi = document.getElementById("bulkStudentFile");
+  if (ta) ta.value = "";
+  if (fi) fi.value = "";
+  const tbody = document.getElementById("bulkPreviewTableBody");
+  if (tbody) tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;color:#065f46;">Imported ${imported.length} students successfully!</td></tr>`;
+  const summary = document.getElementById("bulkImportSummary");
+  if (summary) summary.textContent = `Imported ${imported.length} students.`;
+
+  renderAll();
+  if (typeof showGreenSuccessBox === "function") showGreenSuccessBox(`Bulk import completed! ${imported.length} admitted students added & synced.`);
+}
+
+const _origShowTabBulk = showTab;
+showTab = function (tabId, btn) {
+  _origShowTabBulk(tabId, btn);
+  if (tabId === "bulkStudents") populateBulkCourseDropdown();
 };

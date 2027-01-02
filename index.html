@@ -130,6 +130,7 @@
           <button class="side-btn" data-tab="students" onclick="showTab('students', this)">Students Register</button>
           <button class="side-btn" data-tab="attendance" onclick="showTab('attendance', this)">Attendance Register</button>
           <button class="side-btn" data-tab="marks" onclick="showTab('marks', this)">Marks &amp; Status Entry</button>
+          <button class="side-btn" data-tab="bulkStudents" onclick="showTab('bulkStudents', this)">Bulk Students Upload</button>
         </div>
       </div>
 
@@ -394,6 +395,51 @@
             </div>
             <button type="submit" class="btn-primary" style="margin-top:12px;">Save Marks &amp; Status</button>
           </form>
+        </div>
+      </div>
+
+      
+      <!-- Bulk Admitted Students Upload (Admin) -->
+      <div id="tab-bulkStudents" class="tab-pane hidden">
+        <div class="card">
+          <div class="toolbar" style="justify-content:space-between;">
+            <div>
+              <h2 class="sub-head" style="margin:0;border:0;">Bulk Admitted Students Upload (Admin)</h2>
+              <p class="hint" style="margin:4px 0 0;">Upload CSV / TSV / Excel-exported CSV or paste rows to bulk-add admitted students with auto Register No, Supabase sync &amp; green toast confirmation.</p>
+            </div>
+            <div class="toolbar" style="margin:0;">
+              <button type="button" class="btn-secondary btn-sm" onclick="downloadBulkStudentTemplate()">Download CSV Template</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="exportStudentsCsv()">Export Current CSV</button>
+            </div>
+          </div>
+          <div class="form-grid" style="margin-top:12px;">
+            <div><label>Default Branch</label><input type="text" id="bulkDefaultBranch" value="Main" /></div>
+            <div><label>Default Course</label><select id="bulkDefaultCourse"></select></div>
+            <div><label>Default Batch</label><input type="text" id="bulkDefaultBatch" value="Regular" /></div>
+            <div><label>Upload CSV / TXT File</label><input type="file" id="bulkStudentFile" accept=".csv,.txt,.tsv" onchange="handleBulkStudentFileChange(this)" /></div>
+          </div>
+          <div style="margin-top:12px;">
+            <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Or Paste CSV Rows (appNo,name,fatherName,motherName,dob,gender,phone,email,qualification,branch,course,batch,totalFee,paidFee,address)</label>
+            <textarea id="bulkStudentCsvText" rows="6" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;" placeholder="APP001,Ramesh Kumar,Suresh,Lakshmi,2003-05-12,Male,9876543210,ramesh@example.com,PUC,Main,Tally Prime with GST,Morning,5000,2000,Mariyammanahalli"></textarea>
+          </div>
+          <div class="toolbar" style="margin-top:12px;">
+            <button type="button" class="btn-secondary" onclick="previewBulkStudents()">Preview Rows</button>
+            <button type="button" class="btn-primary" onclick="importBulkStudents()">Import &amp; Sync Students</button>
+            <span id="bulkImportSummary" class="hint" style="font-weight:700;color:#0f766e;"></span>
+          </div>
+          <div class="table-wrap" style="margin-top:14px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th><th>App No</th><th>Auto Reg No</th><th>Name</th><th>Father</th>
+                  <th>Phone</th><th>Branch</th><th>Course</th><th>Total Fee</th><th>Paid Fee</th><th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="bulkPreviewTableBody">
+                <tr><td colspan="11" style="text-align:center;color:#64748b;">Upload a CSV file or click "Preview Rows" to validate admitted students.</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
