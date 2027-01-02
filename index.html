@@ -3,20 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Maruthi Computer Education Center — ERP v5</title>
+  <title>Maruthi Computer Education Center — ERP</title>
   <link rel="stylesheet" href="style.css" />
-  <!-- Supabase JS Client -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <!-- QR Code Generator Library -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <!-- html2canvas + jsPDF for Direct Standard ID Card PDF Download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
   <header class="navbar no-print">
     <div class="brand">
-      <img id="navLogo" src="logo.jpg" alt="Logo" class="brand-logo" onerror="this.src='assets/logo.jpg'" />
+      <img id="navLogo" src="assets/logo.jpg" alt="Logo" class="brand-logo" onerror="this.src='assets/training-1.svg'" />
       <div>
         <h1 id="instTitle">Maruthi Computer Education Center</h1>
         <p class="tagline" id="instTagline">Mariyammanahalli • Since 2007</p>
@@ -41,29 +38,20 @@
       </div>
     </section>
 
-    <section class="section">
-      <div id="cmsTrainingGrid" class="media-grid-2"></div>
-    </section>
-
-    <section class="section">
-      <div id="cmsBrochureGrid" class="media-grid-2"></div>
-    </section>
-
-    <section class="section">
-      <div id="cmsVideoBox" class="video-showcase"></div>
-    </section>
+    <section class="section"><div id="cmsTrainingGrid" class="media-grid-2"></div></section>
+    <section class="section"><div id="cmsBrochureGrid" class="media-grid-2"></div></section>
+    <section class="section"><div id="cmsVideoBox" class="video-showcase"></div></section>
 
     <section id="examSection" class="section">
       <div id="homeExamGateCard" class="card exam-home-box">
         <h2 class="section-title">Exam Login</h2>
         <div class="verify-form">
-          <input type="text" id="homeExRegInput" placeholder="Register No (e.g. MC202601)" />
+          <input type="text" id="homeExRegInput" placeholder="Register No (e.g. MC20260001)" />
           <input type="date" id="homeExDateInput" />
           <button class="btn-primary" onclick="startOnlineExam('home')">Start Exam</button>
         </div>
         <p id="homeExamGateMsg" class="hint center-text" style="color:#dc2626;font-weight:700;"></p>
       </div>
-
       <div id="homeExamRunnerCard" class="card hidden">
         <div class="exam-topbar">
           <div>
@@ -75,7 +63,6 @@
         <form id="homeExamQuestionsForm" style="margin-top:16px;"></form>
         <button type="button" class="btn-primary" style="margin-top:16px;" onclick="submitOnlineExam(false, 'home')">Submit Exam</button>
       </div>
-
       <div id="homeExamResultCard" class="card hidden"></div>
     </section>
 
@@ -83,7 +70,7 @@
       <div class="card verify-box">
         <h2 class="section-title">Verify Certificate</h2>
         <div class="verify-form">
-          <input type="text" id="verifyRegInput" placeholder="Enter Reg No (e.g. MC202601)" />
+          <input type="text" id="verifyRegInput" placeholder="Enter Reg No (e.g. MC20260001)" />
           <button class="btn-primary" onclick="verifyCertificateOnline()">Verify</button>
         </div>
         <div id="verifyResult" class="hidden" style="margin-top:20px;"></div>
@@ -108,16 +95,14 @@
           <option value="student">Student</option>
         </select>
         <label>Username / Branch Code / Reg No</label>
-        <input type="text" id="loginUser" placeholder="e.g. admin, SUB01, staff, MC202601" required />
+        <input type="text" id="loginUser" placeholder="e.g. admin, SUB01, staff, MC20260001" required />
         <label>Password</label>
         <input type="password" id="loginPass" placeholder="Password" required />
         <button type="submit" class="btn-primary full-width">Login</button>
       </form>
-      <p class="hint">Use your assigned Admin, Branch, Teacher/Staff, or Student login.</p>
     </div>
   </div>
 
-  <!-- ERP Dashboard (ನಿಮ್ಮ ಮೂಲ HTML ನ ಎಲ್ಲಾ tabs ಹಾಗೆಯೇ ಉಳಿದಿವೆ) -->
   <section id="erpDashboard" class="erp-wrapper hidden">
     <aside class="sidebar no-print">
       <button class="side-btn active" data-tab="overview" onclick="showTab('overview', this)">Dashboard</button>
@@ -138,60 +123,811 @@
       <button class="side-btn" data-tab="accessControl" onclick="showTab('accessControl', this)">Logins, Logo &amp; Show/Hide</button>
       <button class="side-btn" data-tab="settings" onclick="showTab('settings', this)">Supabase / Cloud Sync</button>
     </aside>
+
     <div class="erp-content">
-      <!-- ನಿಮ್ಮ ಮೂಲ index.html ನ tab-overview .. tab-settings ಕಂಟೆಂಟ್ ಅನ್ನು ಇಲ್ಲಿ ಇಡಿ -->
+      <!-- 1. Dashboard -->
+      <div id="tab-overview" class="tab-pane">
+        <h2 class="section-title" style="text-align:left;">Dashboard Overview</h2>
+        <div class="stats-grid">
+          <div class="stat-card"><h3>Total Students</h3><p id="statStudents">0</p></div>
+          <div class="stat-card"><h3>Completed</h3><p id="statCompleted">0</p></div>
+          <div class="stat-card"><h3>Fees Collected</h3><p id="statCollected">&#8377;0</p></div>
+          <div class="stat-card"><h3>Pending Fees</h3><p id="statPending">&#8377;0</p></div>
+          <div class="stat-card"><h3>Cards Issued</h3><p id="statIssued">0</p></div>
+          <div class="stat-card"><h3>Present Today</h3><p id="statPresent">0</p></div>
+          <div class="stat-card"><h3>Total Income</h3><p id="statTotalIncome">&#8377;0</p></div>
+          <div class="stat-card"><h3>Total Expenses</h3><p id="statTotalExpenses">&#8377;0</p></div>
+          <div class="stat-card"><h3>Net Balance</h3><p id="statNetBalance">&#8377;0</p></div>
+        </div>
+        <div class="card">
+          <div class="toolbar">
+            <h3 class="sub-head" style="margin:0;border:0;">Finance Summary</h3>
+            <select id="dashExpCatFilter" onchange="renderDashboardFinance()">
+              <option value="">All Categories</option>
+              <option value="Rent">Rent</option>
+              <option value="Electricity">Electricity</option>
+              <option value="Salary">Salary</option>
+              <option value="Maintenance">Maintenance</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="stats-grid" style="margin-bottom:12px;">
+            <div class="stat-card"><h3>Income</h3><p id="dashIncomeVal">&#8377;0</p></div>
+            <div class="stat-card"><h3>Expenses</h3><p id="dashExpenseVal">&#8377;0</p></div>
+            <div class="stat-card"><h3>Net</h3><p id="dashNetVal">&#8377;0</p></div>
+            <div class="stat-card"><h3>Pending</h3><p id="dashPendingVal">&#8377;0</p></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Category</th><th>Entries</th><th>Total</th></tr></thead>
+              <tbody id="dashExpenseSummaryBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Home CMS -->
+      <div id="tab-homeCms" class="tab-pane hidden">
+        <div class="card">
+          <h2 class="sub-head">Home Page Editor (Live)</h2>
+          <div class="form-grid">
+            <div><label>Hero Title</label><input type="text" id="cmsHeroTitleInput" /></div>
+            <div><label>Hero Subtitle</label><input type="text" id="cmsHeroSubInput" /></div>
+            <div><label>Footer Text</label><input type="text" id="cmsFooterInput" /></div>
+          </div>
+          <div class="toolbar" style="margin-top:12px;">
+            <button class="btn-primary" onclick="saveCmsTextLive()">Save Text Live</button>
+            <button class="btn-secondary" onclick="resetCmsDefaults()">Reset Defaults</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="sub-head">Training Photos</h3>
+          <div class="toolbar">
+            <input type="file" id="cmsTrainingFile" accept="image/*" />
+            <input type="text" id="cmsTrainingUrl" placeholder="Or paste image URL" />
+            <button class="btn-primary" onclick="addCmsMedia('training')">Add Photo</button>
+          </div>
+          <div id="cmsTrainingManageList" class="cms-manage-grid"></div>
+        </div>
+        <div class="card">
+          <h3 class="sub-head">Brochure Images</h3>
+          <div class="toolbar">
+            <input type="file" id="cmsBrochureFile" accept="image/*" />
+            <input type="text" id="cmsBrochureUrl" placeholder="Or paste image URL" />
+            <button class="btn-primary" onclick="addCmsMedia('brochure')">Add Brochure</button>
+          </div>
+          <div id="cmsBrochureManageList" class="cms-manage-grid"></div>
+        </div>
+        <div class="card">
+          <h3 class="sub-head">Promo Videos</h3>
+          <div class="toolbar">
+            <input type="file" id="cmsVideoFile" accept="video/*" />
+            <input type="text" id="cmsVideoUrl" placeholder="YouTube or MP4 URL" />
+            <button class="btn-primary" onclick="addCmsVideo()">Add Video</button>
+          </div>
+          <div id="cmsVideoManageList" class="cms-manage-grid"></div>
+        </div>
+      </div>
+
+      <!-- 3. Admission -->
+      <div id="tab-admission" class="tab-pane hidden">
+        <div class="card">
+          <h2 class="sub-head">New Student Admission Form</h2>
+          <form onsubmit="submitAdmission(event)">
+            <div class="form-grid">
+              <div><label>Application No (Manual)*</label><input type="text" id="admAppNo" required /></div>
+              <div><label>Register No (Auto)</label><input type="text" id="admReg" readonly /></div>
+              <div><label>Student Name*</label><input type="text" id="admName" required /></div>
+              <div><label>Father Name</label><input type="text" id="admFather" /></div>
+              <div><label>Mother Name</label><input type="text" id="admMother" /></div>
+              <div><label>DOB</label><input type="date" id="admDob" /></div>
+              <div><label>Gender</label><select id="admGender"><option>Male</option><option>Female</option><option>Other</option></select></div>
+              <div><label>Phone*</label><input type="text" id="admPhone" required /></div>
+              <div><label>Email</label><input type="email" id="admEmail" /></div>
+              <div><label>Qualification</label><input type="text" id="admQual" /></div>
+              <div><label>Aadhaar</label><input type="text" id="admAadhaar" /></div>
+              <div><label>Branch</label><input type="text" id="admBranch" value="Main" /></div>
+              <div><label>Course*</label><select id="admCourse" onchange="autoFillCourseFee()" required></select></div>
+              <div><label>Batch</label><input type="text" id="admBatch" value="Regular" /></div>
+              <div><label>Admission Date</label><input type="date" id="admDate" /></div>
+              <div><label>Total Fee (&#8377;)*</label><input type="number" id="admFee" required /></div>
+              <div><label>Paid Fee (&#8377;)</label><input type="number" id="admPaid" value="0" /></div>
+              <div><label>Address</label><input type="text" id="admAddress" /></div>
+              <div><label>Photo</label><input type="file" id="admPhoto" accept="image/*" /></div>
+              <div><label>ID Proof</label><input type="file" id="admDocId" /></div>
+              <div><label>Edu Doc</label><input type="file" id="admDocEdu" /></div>
+            </div>
+            <button type="submit" class="btn-primary" style="margin-top:14px;">Submit Admission</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- 4. Students Register -->
+      <div id="tab-students" class="tab-pane hidden">
+        <div class="card">
+          <div class="toolbar">
+            <input type="text" id="studentSearch" placeholder="Search name / reg no / phone" oninput="renderStudents()" />
+            <select id="statusFilter" onchange="renderStudents()">
+              <option value="">All Status</option>
+              <option value="Pursuing">Pursuing</option>
+              <option value="Completed">Completed</option>
+              <option value="Not Attended">Not Attended</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Photo</th><th>Reg No</th><th>Student</th><th>Course</th><th>Phone</th>
+                  <th>Exam</th><th>Course Status</th><th>Marks Card</th><th>Docs</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="studentTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. Attendance -->
+      <div id="tab-attendance" class="tab-pane hidden">
+        <div class="card">
+          <div class="toolbar">
+            <input type="date" id="attDate" onchange="renderAttendance()" />
+            <button class="btn-primary" onclick="saveAttendance()">Save Attendance</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Photo</th><th>Reg No</th><th>Name</th><th>Course</th><th>Status</th><th>Total Present</th></tr></thead>
+              <tbody id="attendanceTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="sub-head">GPS + Photo Attendance (Staff / Branch)</h3>
+          <div class="form-grid">
+            <div><label>Branch Code</label><input type="text" id="gpsBranchCode" /></div>
+            <div><label>GPS Coordinates</label><input type="text" id="gpsCoordsDisplay" readonly /></div>
+            <div><label>Location Note</label><input type="text" id="gpsAddressNote" /></div>
+            <div><label>Upload Photo</label><input type="file" accept="image/*" onchange="onGpsPhotoFileChange(this)" /></div>
+          </div>
+          <div class="toolbar" style="margin-top:10px;">
+            <button type="button" class="btn-secondary" onclick="captureGpsLocation()">Capture GPS</button>
+            <button type="button" class="btn-secondary" onclick="openGpsCamera()">Open Camera</button>
+            <button type="button" class="btn-primary" onclick="submitGpsPhotoAttendance()">Submit GPS Attendance</button>
+            <span id="gpsStatusText" class="hint"></span>
+          </div>
+          <div id="gpsCameraBox" class="hidden" style="margin:10px 0;">
+            <video id="gpsVideoStream" autoplay playsinline style="max-width:320px;border-radius:6px;"></video>
+            <canvas id="gpsPhotoCanvas" class="hidden"></canvas>
+            <div class="toolbar" style="margin-top:6px;">
+              <button type="button" class="btn-primary btn-sm" onclick="snapGpsCameraPhoto()">Capture Photo</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="closeGpsCamera()">Close</button>
+            </div>
+          </div>
+          <img id="gpsPhotoPreview" class="thumb hidden" style="width:90px;height:105px;margin-bottom:10px;" />
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Photo</th><th>Date/Time</th><th>Branch</th><th>User</th><th>GPS</th><th>Status</th><th>View</th></tr></thead>
+              <tbody id="gpsAttendanceLogsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6. Marks & Status -->
+      <div id="tab-marks" class="tab-pane hidden">
+        <div class="card">
+          <h2 class="sub-head">Marks &amp; Status Entry</h2>
+          <form onsubmit="saveMarksAndStatus(event)">
+            <div class="form-grid">
+              <div><label>Student</label><select id="marksStudentSelect" onchange="loadStudentMarks()"></select></div>
+              <div><label>Exam Status</label><select id="mExamStatus"><option>Not Appeared</option><option>Appeared</option><option>Passed</option></select></div>
+              <div><label>Course Status</label><select id="mCourseStatus"><option>Pursuing</option><option>Completed</option><option>Not Attended</option></select></div>
+              <div><label>Marks Card Status</label><select id="mCardStatus"><option>Not Issued</option><option>Issued</option></select></div>
+              <div><label>Issue Date</label><input type="date" id="mIssueDate" /></div>
+              <div><label>Subject 1</label><input type="number" id="mSub1" min="0" max="100" /></div>
+              <div><label>Subject 2</label><input type="number" id="mSub2" min="0" max="100" /></div>
+              <div><label>Subject 3</label><input type="number" id="mSub3" min="0" max="100" /></div>
+              <div><label>Subject 4</label><input type="number" id="mSub4" min="0" max="100" /></div>
+            </div>
+            <button type="submit" class="btn-primary" style="margin-top:12px;">Save Marks &amp; Status</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- 7. Courses -->
+      <div id="tab-courses" class="tab-pane hidden">
+        <div class="card">
+          <h2 class="sub-head">Add Course</h2>
+          <form onsubmit="addCourse(event)" class="form-grid">
+            <div><label>Course Name</label><input type="text" id="newCourseName" required /></div>
+            <div><label>Duration</label><input type="text" id="newCourseDuration" placeholder="e.g. 3 Months" /></div>
+            <div><label>Fee (&#8377;)</label><input type="number" id="newCourseFee" value="0" /></div>
+            <div style="display:flex;align-items:flex-end;"><button type="submit" class="btn-primary full-width">+ Add Course</button></div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>#</th><th>Course</th><th>Duration</th><th>Fee</th><th>Fee Actions</th><th>Delete</th></tr></thead>
+              <tbody id="coursesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8. Fees -->
+      <div id="tab-fees" class="tab-pane hidden">
+        <div id="adminDirectFeeReceiveCard" class="card hidden">
+          <h2 class="sub-head">Admin Direct Course Fees Receive</h2>
+          <form onsubmit="submitAdminDirectFeeReceive(event)" class="form-grid">
+            <div><label>Student</label><select id="adminFeeStudentSelect" onchange="onAdminFeeStudentChange()"></select></div>
+            <div><label>Total Fee</label><input type="text" id="adminFeeTotalDisplay" readonly /></div>
+            <div><label>Paid Fee</label><input type="text" id="adminFeePaidDisplay" readonly /></div>
+            <div><label>Balance</label><input type="text" id="adminFeeBalanceDisplay" readonly /></div>
+            <div><label>Amount (&#8377;)*</label><input type="number" id="adminFeeAmount" required /></div>
+            <div><label>Date</label><input type="date" id="adminFeeDate" /></div>
+            <div><label>Mode</label><select id="adminFeeMode"><option>Cash</option><option>UPI</option><option>Bank Transfer</option></select></div>
+            <div><label>Receipt No</label><input type="text" id="adminFeeReceiptNo" /></div>
+            <div><label>Remarks</label><input type="text" id="adminFeeRemarks" /></div>
+            <div style="display:flex;align-items:flex-end;"><button type="submit" class="btn-primary full-width">Receive Fee</button></div>
+          </form>
+        </div>
+
+        <div id="adminDirectFeeHistoryCard" class="card hidden">
+          <h3 class="sub-head">Direct Fee Receipts</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th>Receipt No</th><th>Student</th><th>Course</th><th>Mode</th><th>Amount</th><th>Remarks</th></tr></thead>
+              <tbody id="adminFeeReceiptsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <input type="text" id="feeSearch" placeholder="Search reg no / name" oninput="renderFees()" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Reg No</th><th>Name</th><th>Course</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="feeTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="branchFeeRemitCard" class="card hidden">
+          <h3 class="sub-head">Send Fee Remittance to Admin</h3>
+          <form onsubmit="submitBranchFeeRemittance(event)" class="form-grid">
+            <div><label>Student</label><select id="remitStudentSelect" onchange="onRemitStudentChange()"></select></div>
+            <div><label>Amount (&#8377;)*</label><input type="number" id="remitAmount" required /></div>
+            <div><label>Bill No*</label><input type="text" id="remitBillNo" required /></div>
+            <div><label>Date</label><input type="date" id="remitDate" /></div>
+            <div><label>Bill File*</label><input type="file" id="remitBillFile" accept="image/*,.pdf" required /></div>
+            <div><label>Remarks</label><input type="text" id="remitRemarks" /></div>
+            <div style="display:flex;align-items:flex-end;"><button type="submit" class="btn-primary full-width">Send Bill</button></div>
+          </form>
+        </div>
+
+        <div id="branchFeeHistoryCard" class="card hidden">
+          <h3 class="sub-head">My Sent Bills</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th>Student</th><th>Bill No</th><th>Amount</th><th>Bill</th><th>Status</th><th>Received At</th></tr></thead>
+              <tbody id="branchFeeHistoryBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="adminFeeRemitCard" class="card hidden">
+          <div class="toolbar">
+            <h3 class="sub-head" style="margin:0;border:0;">Branch Fee Remittances</h3>
+            <select id="remitStatusFilter" onchange="renderFeeRemittances()">
+              <option value="">All</option>
+              <option value="Sent to Admin">Sent to Admin</option>
+              <option value="Admin Received">Admin Received</option>
+            </select>
+            <input type="text" id="remitSearch" placeholder="Search bill / branch / student" oninput="renderFeeRemittances()" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th>Branch</th><th>Student</th><th>Bill No</th><th>Amount</th><th>Bill</th><th>Status</th><th>Action</th><th>Delete</th></tr></thead>
+              <tbody id="feeRemittancesBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 9. Expenses -->
+      <div id="tab-expenses" class="tab-pane hidden">
+        <div class="stats-grid">
+          <div class="stat-card"><h3>Income</h3><p id="expTabIncome">&#8377;0</p></div>
+          <div class="stat-card"><h3>Total Expenses</h3><p id="expTabTotal">&#8377;0</p></div>
+          <div class="stat-card"><h3>Net Balance</h3><p id="expTabBalance">&#8377;0</p></div>
+        </div>
+        <div id="adminExpenseFormCard" class="card">
+          <h2 id="expenseFormTitle" class="sub-head">Create New Expense Entry</h2>
+          <form id="expenseForm" onsubmit="saveExpenseEntry(event)" class="form-grid">
+            <input type="hidden" id="expEditId" />
+            <div><label>Date</label><input type="date" id="expDate" required /></div>
+            <div><label>Category</label><select id="expCategory"><option>Rent</option><option>Electricity</option><option>Salary</option><option>Maintenance</option><option>Other</option></select></div>
+            <div><label>Title*</label><input type="text" id="expTitle" required /></div>
+            <div><label>Amount (&#8377;)*</label><input type="number" id="expAmount" required /></div>
+            <div><label>Mode</label><select id="expMode"><option>Cash</option><option>UPI</option><option>Bank Transfer</option></select></div>
+            <div><label>Voucher</label><input type="text" id="expVoucher" /></div>
+            <div><label>Branch</label><input type="text" id="expBranch" value="Main" /></div>
+            <div style="display:flex;gap:6px;align-items:flex-end;">
+              <button id="expSubmitBtn" type="submit" class="btn-primary">+ Create Expense</button>
+              <button id="expCancelEditBtn" type="button" class="btn-secondary hidden" onclick="cancelExpenseEdit()">Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="toolbar">
+            <input type="text" id="expSearch" placeholder="Search expense" oninput="renderExpenses()" />
+            <select id="expFilterCat" onchange="renderExpenses()">
+              <option value="">All Categories</option>
+              <option>Rent</option><option>Electricity</option><option>Salary</option><option>Maintenance</option><option>Other</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th>Voucher</th><th>Category</th><th>Title</th><th>Branch</th><th>Mode</th><th>Amount</th><th>Actions</th></tr></thead>
+              <tbody id="expensesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 10. ID Card -->
+      <div id="tab-idcard" class="tab-pane hidden">
+        <div class="card no-print">
+          <div class="toolbar">
+            <select id="idStudentSelect" onchange="renderIdCard()"></select>
+            <select id="idOrientation" onchange="toggleIdOrientation()">
+              <option value="landscape">Landscape</option>
+              <option value="portrait">Portrait</option>
+            </select>
+            <button class="btn-primary" onclick="downloadIdCardPDF()">Download PDF</button>
+            <button class="btn-secondary" onclick="window.print()">Print</button>
+          </div>
+        </div>
+        <div id="idCardPreview" class="id-card id-landscape">
+          <div class="id-header">
+            <img id="idLogo" src="assets/logo.jpg" class="id-logo" />
+            <div><div class="id-title">Maruthi Computer Education</div><div class="id-sub">Student ID Card</div></div>
+          </div>
+          <div class="id-body">
+            <img id="idPhoto" class="id-photo" />
+            <div class="id-info">
+              <div><b>Name:</b> <span id="idName"></span></div>
+              <div><b>Reg No:</b> <span id="idReg"></span></div>
+              <div><b>Course:</b> <span id="idCourse"></span></div>
+              <div><b>Batch:</b> <span id="idBatch"></span></div>
+              <div><b>Phone:</b> <span id="idPhone"></span></div>
+              <div><b>DOB:</b> <span id="idDob"></span></div>
+            </div>
+          </div>
+          <div class="id-footer">
+            <span>Authorized Sign</span>
+            <div id="idQr" class="mini-qr"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 11. Marks Card -->
+      <div id="tab-markscard" class="tab-pane hidden">
+        <div class="toolbar no-print">
+          <select id="mcStudentSelect" onchange="syncMarksCardFromStudent()"></select>
+          <button class="btn-primary" onclick="printOfficialMarksCard()">Print A4 Marks Card</button>
+        </div>
+        <div class="mc-v10-workspace">
+          <div class="mc-v10-controls no-print">
+            <h3>Marks Card Editor</h3>
+            <div class="form-group"><label>Reg No</label><input type="text" id="mcInRegNo" oninput="updateMarksCardPreview()" /></div>
+            <div class="form-group"><label>Marks Sheet No</label><input type="text" id="mcInMsNo" oninput="updateMarksCardPreview()" /></div>
+            <div class="form-group"><label>Cert No</label><input type="text" id="mcInCertNo" oninput="updateMarksCardPreview()" /></div>
+            <div class="form-group"><label>Name</label><input type="text" id="mcInName" oninput="updateMarksCardPreview()" /></div>
+            <div class="form-group"><label>Father</label><input type="text" id="mcInFather" oninput="updateMarksCardPreview()" /></div>
+            <div class="form-group"><label>Course</label><input type="text" id="mcInCourse" oninput="updateMarksCardPreview()" /></div>
+            <div class="form-group"><label>Duration</label><input type="text" id="mcInDuration" oninput="updateMarksCardPreview()" /></div>
+            <div class="form-group"><label>Grade</label><input type="text" id="mcInGrade" oninput="this.dataset.manual='1';updateMarksCardPreview()" /></div>
+            <div class="form-group"><label>Date</label><input type="text" id="mcInDate" oninput="updateMarksCardPreview()" /></div>
+            <div class="form-group"><label>Photo Position</label><select id="mcPhotoPosSelect" onchange="applyMcPhotoPosition()"><option value="top-right">Top Right</option><option value="top-left">Top Left</option><option value="bottom-right">Bottom Right</option></select></div>
+            <div class="form-group"><label>Upload Photo</label><input type="file" accept="image/*" onchange="handleMcImageUpload(this,'photo')" /></div>
+            <div class="form-group"><label>Upload QR</label><input type="file" accept="image/*" onchange="handleMcImageUpload(this,'qr')" /></div>
+            <div class="form-group"><label>Upload Watermark</label><input type="file" accept="image/*" onchange="handleMcImageUpload(this,'wm')" /></div>
+            <div class="mc-v10-section-title">Subjects <button type="button" class="mc-btn-mini mc-btn-add" onclick="addMcSubjectRow()">+ Add</button></div>
+            <div id="mcSubjectsEditorList"></div>
+            <button type="button" class="btn-secondary full-width" style="margin-top:8px;" onclick="resetMarksCardOverride()">Reset From Student</button>
+          </div>
+
+          <div class="mc-v10-preview-wrap">
+            <div class="mc-sheet-container">
+              <div class="outer-border"></div>
+              <div class="inner-border"></div>
+              <div id="mcWatermarkBg" class="watermark-bg"></div>
+              <div id="mcCenterWatermark" class="center-watermark">
+                <span class="center-watermark-ring-text cw-top">MARUTHI</span>
+                <div class="center-watermark-inner">MCEC</div>
+                <span class="center-watermark-ring-text cw-bottom">COMPUTER</span>
+              </div>
+              <div class="mc-sheet-content">
+                <div class="logos-row">
+                  <div class="logo-slot"><img id="mcLogo" src="assets/logo.jpg" class="uploaded-logo-img" /></div>
+                  <div class="maruthi-right-box">
+                    <div class="maruthi-green-card"><div class="maruthi-green-title">MCEC</div><div class="maruthi-green-sub">ISO 9001:2015 Certified</div></div>
+                    <div class="reg-details">Mariyammanahalli • Vijayanagara</div>
+                  </div>
+                </div>
+                <div class="mc-reg-row">
+                  <div class="reg-no-text">Reg No: <span id="mcOutRegNo" class="dotted-val-red"></span></div>
+                  <div class="reg-no-text">Sheet No: <span id="mcOutMsNo" class="dotted-val-red"></span></div>
+                  <div class="reg-no-text">Cert No: <span id="mcOutCertNo" class="dotted-val-red"></span></div>
+                </div>
+                <div class="institute-header">
+                  <div class="unified-title-box"><span class="t-single">Maruthi Computer Education Center</span></div>
+                  <div class="office-address">7th Ward, Kudligi Road, Mariyammanahalli - 583222</div>
+                </div>
+                <div class="mc-sheet-title-wrap"><div class="mc-sheet-title">Statement of Marks</div></div>
+                <div id="mcMetaWrapper" class="mc-meta-wrapper">
+                  <div class="mc-meta-grid">
+                    <div class="mc-meta-row"><span class="mc-meta-label">Name:</span><span id="mcOutName" class="mc-meta-val"></span></div>
+                    <div class="mc-meta-row"><span class="mc-meta-label">Father:</span><span id="mcOutFather" class="mc-meta-val"></span></div>
+                    <div class="mc-meta-row"><span class="mc-meta-label">Course:</span><span id="mcOutCourse" class="mc-meta-val"></span></div>
+                    <div class="mc-meta-row"><span class="mc-meta-label">Duration:</span><span id="mcOutDuration" class="mc-meta-val"></span></div>
+                  </div>
+                  <div id="mcPhotoContainer" class="mc-meta-photo-box"><img id="mcPhoto" alt="Photo" /></div>
+                </div>
+                <div class="mc-table-wrap">
+                  <table class="mc-official-table">
+                    <thead><tr><th>#</th><th>Code</th><th>Subject</th><th>Max</th><th>Theory</th><th>Practical</th><th>Total</th></tr></thead>
+                    <tbody id="mcTableBody"></tbody>
+                  </table>
+                </div>
+                <div class="mc-summary-bar">
+                  <div class="mc-result-card"><div class="mc-result-lbl">Grand Total</div><div id="mcGrandTotal" class="mc-result-val">0/400</div></div>
+                  <div class="mc-result-card"><div class="mc-result-lbl">Percentage</div><div id="mcPct" class="mc-result-val">0%</div></div>
+                  <div class="mc-result-card"><div class="mc-result-lbl">Grade</div><div id="mcGrade" class="mc-result-val">-</div></div>
+                  <div class="mc-result-card"><div class="mc-result-lbl">Result</div><div id="mcResultText" class="mc-result-val">PASS</div></div>
+                </div>
+                <div class="bottom-grid">
+                  <div class="bottom-left">
+                    <div class="date-text">Date: <span id="mcOutDate"></span></div>
+                    <div class="training-centre-box"><div class="tc-heading">Authorized Training Centre</div>Maruthi Computer Education Center</div>
+                  </div>
+                  <div class="bottom-center">
+                    <div id="mcQr" class="mc-sheet-qr-box"></div>
+                    <div class="barcode-box"><svg id="mcBarcodeSvg" height="28"></svg><div id="mcBarcodeText" class="barcode-label"></div></div>
+                  </div>
+                  <div id="mcBottomRight" class="bottom-right">
+                    <div class="director-box">Controller of Examinations</div>
+                  </div>
+                </div>
+                <div class="grading-footer">Distinction: 75%+ • First Class: 65%+ • Second Class: 50%+</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 12. Certificate -->
+      <div id="tab-certificate" class="tab-pane hidden">
+        <div class="cert-v10-workspace">
+          <div class="cert-v10-controls no-print">
+            <h3>Certificate Editor</h3>
+            <div class="form-group"><label>Student</label><select id="certStudentSelect" onchange="syncCertificateFromStudent()"></select></div>
+            <div class="form-group"><label>Reg No</label><input type="text" id="certInRegNo" oninput="updateCertificatePreview()" /></div>
+            <div class="form-group"><label>Cert No</label><input type="text" id="certInCertNo" oninput="updateCertificatePreview()" /></div>
+            <div class="form-group"><label>Name</label><input type="text" id="certInName" oninput="updateCertificatePreview()" /></div>
+            <div class="form-group"><label>Course</label><input type="text" id="certInCourse" oninput="updateCertificatePreview()" /></div>
+            <div class="form-group"><label>Duration</label><input type="text" id="certInDuration" oninput="updateCertificatePreview()" /></div>
+            <div class="form-group"><label>Grade</label><input type="text" id="certInGrade" oninput="updateCertificatePreview()" /></div>
+            <div class="form-group"><label>Date</label><input type="text" id="certInDate" oninput="updateCertificatePreview()" /></div>
+            <div class="form-group"><label>Upload Photo</label><input type="file" accept="image/*" onchange="handleCertImageUpload(this,'photo')" /></div>
+            <div class="form-group"><label>Upload QR</label><input type="file" accept="image/*" onchange="handleCertImageUpload(this,'qr')" /></div>
+            <div class="form-group"><label>Upload Watermark</label><input type="file" accept="image/*" onchange="handleCertImageUpload(this,'wm')" /></div>
+            <div class="toolbar">
+              <button type="button" class="btn-primary" onclick="printOfficialCertificate()">Print Certificate</button>
+              <button type="button" class="btn-secondary" onclick="resetCertificateOverride()">Reset</button>
+            </div>
+          </div>
+
+          <div class="cert-v10-preview-wrap">
+            <div class="certificate-container">
+              <div class="outer-border"></div>
+              <div class="inner-border"></div>
+              <div id="certWatermarkBg" class="watermark-bg"></div>
+              <div id="certCenterWatermark" class="center-watermark">
+                <span class="center-watermark-ring-text cw-top">MARUTHI</span>
+                <div class="center-watermark-inner">MCEC</div>
+                <span class="center-watermark-ring-text cw-bottom">COMPUTER</span>
+              </div>
+              <div class="v10-content">
+                <div class="logos-row">
+                  <div class="logo-slot"><img id="certLogo" src="assets/logo.jpg" class="uploaded-logo-img" /></div>
+                  <div class="maruthi-right-box">
+                    <div class="maruthi-green-card"><div class="maruthi-green-title">MCEC</div><div class="maruthi-green-sub">Verified Certificate</div></div>
+                    <div class="reg-details">Mariyammanahalli • Vijayanagara</div>
+                  </div>
+                </div>
+                <div class="reg-photo-row">
+                  <div class="reg-no-text">Reg No: <span id="certOutRegNo" class="dotted-val-red"></span></div>
+                </div>
+                <div class="institute-header">
+                  <div class="unified-title-box"><span class="t-single">Maruthi Computer Education Center</span></div>
+                  <div class="office-address">7th Ward, Kudligi Road, Mariyammanahalli - 583222</div>
+                </div>
+                <div class="cert-title-wrap"><div class="v10-cert-title">Certificate</div></div>
+                <div class="cert-qr-row">
+                  <div class="cert-no-text">Certificate No: <span id="certOutCertNo" class="dotted-val-red"></span></div>
+                  <div class="qr-wrapper"><div id="certQr" class="qr-box"></div><div class="qr-caption">SCAN TO VERIFY</div></div>
+                </div>
+                <div class="body-text-section">
+                  <div class="field-line"><span class="field-label">This is to certify that</span><span id="certOutName" class="field-fill"></span></div>
+                  <div class="field-line"><span class="field-label">has successfully completed</span><span id="certOutCourse1" class="field-fill"></span></div>
+                  <div class="field-line"><span id="certOutCourse2" class="field-fill field-fill-left"></span></div>
+                  <div class="field-line">
+                    <span class="field-label">Duration</span><span id="certOutDuration" class="field-fill duration-fill"></span>
+                    <span class="field-label" style="margin-left:10px;">Grade</span><span id="certOutGrade" class="field-fill grade-fill"></span>
+                  </div>
+                </div>
+                <div class="bottom-grid">
+                  <div class="bottom-left">
+                    <div class="date-text">Issue Date: <span id="certOutDate"></span></div>
+                    <div class="training-centre-box"><div class="tc-heading">Training Centre</div>Maruthi Computer Education Center</div>
+                  </div>
+                  <div class="bottom-center">
+                    <div class="barcode-box"><svg id="certBarcodeSvg" height="32"></svg><div id="certBarcodeText" class="barcode-label"></div></div>
+                  </div>
+                  <div class="bottom-right">
+                    <div class="student-photo-box"><img id="certPhoto" alt="Student Photo" /></div>
+                    <div class="director-box">Managing Director</div>
+                  </div>
+                </div>
+                <div class="grading-footer">Status: <span id="certStatus"></span> • Percentage: <span id="certPct"></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 13. Exam Builder -->
+      <div id="tab-examBuilder" class="tab-pane hidden">
+        <div class="card">
+          <h2 class="sub-head">Online Exam Settings</h2>
+          <div class="form-grid">
+            <div><label>Title</label><input type="text" id="exTitle" /></div>
+            <div><label>Date</label><input type="date" id="exDate" /></div>
+            <div><label>Duration (min)</label><input type="number" id="exDuration" /></div>
+            <div><label>Marks / Q</label><input type="number" id="exMarksPerQ" /></div>
+            <div><label>Active</label><select id="exActive"><option value="true">Active</option><option value="false">Locked</option></select></div>
+          </div>
+          <div class="toolbar" style="margin-top:12px;">
+            <button class="btn-primary" onclick="saveExamSettings()">Save Settings</button>
+            <button class="btn-secondary" onclick="printQuestionPaper()">Print Question Paper</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="sub-head">Add Question</h3>
+          <div class="form-grid">
+            <div><label>Question</label><input type="text" id="qText" /></div>
+            <div><label>Option A</label><input type="text" id="qOptA" /></div>
+            <div><label>Option B</label><input type="text" id="qOptB" /></div>
+            <div><label>Option C</label><input type="text" id="qOptC" /></div>
+            <div><label>Option D</label><input type="text" id="qOptD" /></div>
+            <div><label>Answer</label><select id="qAns"><option>A</option><option>B</option><option>C</option><option>D</option></select></div>
+          </div>
+          <button class="btn-primary" style="margin-top:10px;" onclick="addExamQuestion()">+ Add Question</button>
+          <div class="table-wrap" style="margin-top:14px;">
+            <table>
+              <thead><tr><th>#</th><th>Question</th><th>Options</th><th>Ans</th><th>Delete</th></tr></thead>
+              <tbody id="examQuestionsBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="sub-head">Exam Locks &amp; Re-Open</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Reg No</th><th>Name</th><th>Date</th><th>Status</th><th>Attempts</th><th>Score</th><th>Action</th></tr></thead>
+              <tbody id="examLocksBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 14. Online Exam Login -->
+      <div id="tab-onlineExam" class="tab-pane hidden">
+        <div id="examGateCard" class="card">
+          <h2 class="sub-head">Candidate Exam Login</h2>
+          <div class="verify-form">
+            <input type="text" id="exRegInput" placeholder="Register No" />
+            <input type="date" id="exDateInput" />
+            <button class="btn-primary" onclick="startOnlineExam('erp')">Start Exam</button>
+          </div>
+          <p id="examGateMsg" class="hint" style="color:#dc2626;font-weight:700;"></p>
+        </div>
+        <div id="examRunnerCard" class="card hidden">
+          <div class="exam-topbar">
+            <div><h3 id="runExamTitle"></h3><p id="runStudentInfo" class="hint"></p></div>
+            <div class="timer-box">Time Left: <span id="examTimer">00:00</span></div>
+          </div>
+          <form id="examQuestionsForm" style="margin-top:16px;"></form>
+          <button type="button" class="btn-primary" style="margin-top:16px;" onclick="submitOnlineExam(false, 'erp')">Submit Exam</button>
+        </div>
+        <div id="examResultCard" class="card hidden"></div>
+      </div>
+
+      <!-- 15. Branch Teachers -->
+      <div id="tab-branchTeachers" class="tab-pane hidden">
+        <div id="branchTeacherFormCard" class="card">
+          <h2 id="btFormTitle" class="sub-head">Add / Edit Branch Teacher</h2>
+          <form onsubmit="saveBranchTeacher(event)" class="form-grid">
+            <input type="hidden" id="btEditId" />
+            <div><label>Branch</label><select id="btBranchCode"></select></div>
+            <div><label>Name*</label><input type="text" id="btName" required /></div>
+            <div><label>Phone</label><input type="text" id="btPhone" /></div>
+            <div><label>Subject</label><input type="text" id="btSubject" /></div>
+            <div><label>Username*</label><input type="text" id="btUsername" required /></div>
+            <div><label>Password*</label><input type="text" id="btPassword" required /></div>
+            <div><label>Status</label><select id="btActive"><option value="true">Active</option><option value="false">Disabled</option></select></div>
+            <div style="display:flex;gap:6px;align-items:flex-end;">
+              <button id="btSubmitBtn" type="submit" class="btn-primary">+ Add Branch Teacher</button>
+              <button id="btCancelBtn" type="button" class="btn-secondary hidden" onclick="cancelBranchTeacherEdit()">Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="toolbar">
+            <select id="btFilterBranch" onchange="renderBranchTeachers()"></select>
+            <input type="text" id="btSearch" placeholder="Search teacher" oninput="renderBranchTeachers()" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Branch</th><th>Name</th><th>Subject</th><th>Phone</th><th>Username</th><th>Password</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="branchTeachersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 16. Access Control -->
+      <div id="tab-accessControl" class="tab-pane hidden">
+        <div class="card">
+          <h2 class="sub-head">Role Credentials</h2>
+          <div class="form-grid">
+            <div><label>Admin Username</label><input type="text" id="credAdminUser" /></div>
+            <div><label>Admin Password</label><input type="text" id="credAdminPass" /></div>
+            <div><label>Staff Username</label><input type="text" id="credStaffUser" /></div>
+            <div><label>Staff Password</label><input type="text" id="credStaffPass" /></div>
+            <div><label>Student Default Password</label><input type="text" id="credStudentPass" /></div>
+          </div>
+          <button class="btn-primary" style="margin-top:12px;" onclick="saveRoleCredentials()">Save Credentials</button>
+        </div>
+        <div class="card">
+          <h3 class="sub-head">Branch Logins</h3>
+          <div class="form-grid">
+            <div><label>Code</label><input type="text" id="branchCodeInput" /></div>
+            <div><label>Name</label><input type="text" id="branchNameInput" /></div>
+            <div><label>Password</label><input type="text" id="branchPassInput" /></div>
+            <div style="display:flex;align-items:flex-end;"><button class="btn-primary full-width" onclick="addOrUpdateBranchLogin()">Save Branch</button></div>
+          </div>
+          <div class="table-wrap" style="margin-top:12px;">
+            <table>
+              <thead><tr><th>Code</th><th>Name</th><th>Password</th><th>Delete</th></tr></thead>
+              <tbody id="branchCredentialsBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="sub-head">Student Custom Password</h3>
+          <div class="toolbar">
+            <select id="credStudentSelect" onchange="loadStudentPassInput()"></select>
+            <input type="text" id="credStudentCustomPass" placeholder="Custom password" />
+            <button class="btn-primary" onclick="saveStudentCustomPass()">Update Password</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="sub-head">Logo Upload</h3>
+          <div class="toolbar">
+            <img id="adminLogoPreview" src="assets/logo.jpg" class="thumb" />
+            <input type="file" id="adminLogoInput" accept="image/*" onchange="previewAdminLogo(this)" />
+            <button class="btn-primary" onclick="uploadAdminLogo()">Upload Logo</button>
+            <button class="btn-secondary" onclick="resetDefaultLogo()">Reset</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3 class="sub-head">Show / Hide Tabs by Role</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Tab</th><th>Branch</th><th>Staff</th><th>Student</th></tr></thead>
+              <tbody id="visibilityMatrixBody"></tbody>
+            </table>
+          </div>
+          <button class="btn-primary" style="margin-top:12px;" onclick="saveVisibilityMatrix()">Save Visibility</button>
+        </div>
+      </div>
+
+      <!-- 17. Settings -->
+      <div id="tab-settings" class="tab-pane hidden">
+        <div class="card">
+          <h2 class="sub-head">Supabase / Cloud Sync</h2>
+          <div class="form-grid">
+            <div><label>Supabase URL</label><input type="text" id="sbUrl" /></div>
+            <div><label>Supabase Anon Key</label><input type="text" id="sbKey" /></div>
+          </div>
+          <div class="toolbar" style="margin-top:12px;">
+            <button class="btn-primary" onclick="saveSupabaseConfig()">Save Config</button>
+            <button class="btn-secondary" onclick="syncFromSupabase()">Sync Students</button>
+          </div>
+          <p id="sbStatus" class="hint"></p>
+        </div>
+      </div>
     </div>
   </section>
 
+  <!-- Modals -->
+  <div id="editStudentModal" class="modal hidden">
+    <div class="modal-card" style="max-width:640px;">
+      <span class="close-btn" onclick="closeEditStudentModal()">&times;</span>
+      <h2>Edit Student</h2>
+      <form onsubmit="saveEditedStudent(event)" class="form-grid">
+        <input type="hidden" id="editStuOrigRegNo" />
+        <div><label>Reg No</label><input type="text" id="editStuRegNo" readonly /></div>
+        <div><label>Name</label><input type="text" id="editStuName" required /></div>
+        <div><label>Father</label><input type="text" id="editStuFather" /></div>
+        <div><label>Mother</label><input type="text" id="editStuMother" /></div>
+        <div><label>DOB</label><input type="date" id="editStuDob" /></div>
+        <div><label>Gender</label><select id="editStuGender"><option>Male</option><option>Female</option><option>Other</option></select></div>
+        <div><label>Phone</label><input type="text" id="editStuPhone" /></div>
+        <div><label>Email</label><input type="email" id="editStuEmail" /></div>
+        <div><label>Qualification</label><input type="text" id="editStuQual" /></div>
+        <div><label>Branch</label><input type="text" id="editStuBranch" /></div>
+        <div><label>Course</label><input type="text" id="editStuCourse" /></div>
+        <div><label>Batch</label><input type="text" id="editStuBatch" /></div>
+        <div><label>Total Fee</label><input type="number" id="editStuFee" /></div>
+        <div><label>Paid Fee</label><input type="number" id="editStuPaid" /></div>
+        <div><label>Exam Status</label><select id="editStuExamStatus"><option>Not Appeared</option><option>Appeared</option><option>Passed</option></select></div>
+        <div><label>Course Status</label><select id="editStuCourseStatus"><option>Pursuing</option><option>Completed</option><option>Not Attended</option></select></div>
+        <div><label>Card Status</label><select id="editStuCardStatus"><option>Not Issued</option><option>Issued</option></select></div>
+        <div><label>Address</label><input type="text" id="editStuAddress" /></div>
+        <div style="grid-column:1/-1;"><button type="submit" class="btn-primary full-width">Save Changes</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div id="editFeeModal" class="modal hidden">
+    <div class="modal-card">
+      <span class="close-btn" onclick="closeEditFeeModal()">&times;</span>
+      <h2>Edit Student Fees</h2>
+      <form onsubmit="saveEditedFee(event)">
+        <input type="hidden" id="editFeeRegNo" />
+        <label>Student</label><input type="text" id="editFeeStudentLabel" readonly />
+        <label>Total Fee</label><input type="number" id="editFeeTotal" />
+        <label>Paid Fee</label><input type="number" id="editFeePaid" />
+        <button type="submit" class="btn-primary full-width">Update Fees</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="billPreviewModal" class="modal hidden">
+    <div class="modal-card" style="max-width:720px;">
+      <span class="close-btn" onclick="closeBillModal()">&times;</span>
+      <h2 id="billPreviewTitle">Bill Preview</h2>
+      <div id="billPreviewBody" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <div id="gpsPhotoModal" class="modal hidden">
+    <div class="modal-card" style="max-width:520px;">
+      <span class="close-btn" onclick="closeGpsPhotoModal()">&times;</span>
+      <h2 id="gpsPhotoModalTitle">Attendance Photo</h2>
+      <div id="gpsPhotoModalBody" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
   <script src="config.js"></script>
   <script src="app.js"></script>
-  <script>
-    window.getPortalSupabaseClient = function () {
-      if (typeof supabaseClient !== "undefined" && supabaseClient) return supabaseClient;
-      const cfg = window.MCEC_CONFIG || {};
-      const url = localStorage.getItem("mcec_sb_url") || cfg.SUPABASE_URL || "";
-      const key = localStorage.getItem("mcec_sb_key") || cfg.SUPABASE_ANON_KEY || "";
-      if (url && key && window.supabase) {
-        return window.supabase.createClient(url, key);
-      }
-      return null;
-    };
-
-    window.verifyErpLogin = async function (sb, role, username, password) {
-      const client = sb || window.getPortalSupabaseClient();
-      const u = (username || "").trim();
-      if (!client) return false;
-      try {
-        if (role === "admin" || role === "staff" || role === "teacher") {
-          const { data: appData, error } = await client
-            .from("app_settings")
-            .select("*")
-            .eq("id", "main")
-            .single();
-          if (!error && appData) {
-            if (role === "admin") return u === appData.admin_user && password === appData.admin_pass;
-            return u === appData.staff_user && password === (appData.staff_pass || "staff123");
-          }
-        }
-        const { data } = await client
-          .from("portal_settings")
-          .select("key, value_json")
-          .in("key", ["auth_credentials_v1", "branch_logins_v1"]);
-        const map = {};
-        (data || []).forEach(r => { map[r.key] = r.value_json; });
-        const creds = map.auth_credentials_v1 || {};
-        const branches = map.branch_logins_v1 || [];
-        if (role === "branch" || role === "subbranch") {
-          return branches.some(b => String(b.code).trim() === u && b.password === password);
-        }
-        if (role === "student") {
-          return Boolean(u) && password === String(creds.studentDefaultPass || "1234");
-        }
-      } catch (err) {
-        console.error("Login Error:", err);
-      }
-      return false;
-    };
-  </script>
 </body>
 </html>
