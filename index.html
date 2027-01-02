@@ -105,26 +105,88 @@
 
   <section id="erpDashboard" class="erp-wrapper hidden">
     <aside class="sidebar no-print">
-      <button class="side-btn active" data-tab="overview" onclick="showTab('overview', this)">Dashboard</button>
-      <button class="side-btn" data-tab="homeCms" onclick="showTab('homeCms', this)">Home Page Editor (Live)</button>
-      <button class="side-btn" data-tab="admission" onclick="showTab('admission', this)">New Admission Form</button>
-      <button class="side-btn" data-tab="students" onclick="showTab('students', this)">Students Register</button>
-      <button class="side-btn" data-tab="attendance" onclick="showTab('attendance', this)">Attendance Register</button>
-      <button class="side-btn" data-tab="marks" onclick="showTab('marks', this)">Marks &amp; Status Entry</button>
-      <button class="side-btn" data-tab="courses" onclick="showTab('courses', this)">Courses &amp; Fees</button>
-      <button class="side-btn" data-tab="fees" onclick="showTab('fees', this)">Fees Status (Wise)</button>
-      <button class="side-btn" data-tab="expenses" onclick="showTab('expenses', this)">Expenses Entry</button>
-      <button class="side-btn" data-tab="idcard" onclick="showTab('idcard', this)">ID Card (PDF/Print)</button>
-      <button class="side-btn" data-tab="markscard" onclick="showTab('markscard', this)">Marks Card</button>
-      <button class="side-btn" data-tab="certificate" onclick="showTab('certificate', this)">Certificate</button>
-      <button class="side-btn" data-tab="examBuilder" onclick="showTab('examBuilder', this)">Online Exam Setup (Admin)</button>
-      <button class="side-btn" data-tab="onlineExam" onclick="showTab('onlineExam', this)">Online Exam Login</button>
-      <button class="side-btn" data-tab="branchTeachers" onclick="showTab('branchTeachers', this)">Branch Teachers</button>
-      <button class="side-btn" data-tab="accessControl" onclick="showTab('accessControl', this)">Logins, Logo &amp; Show/Hide</button>
-      <button class="side-btn" data-tab="settings" onclick="showTab('settings', this)">Supabase / Cloud Sync</button>
+      <div class="sidebar-search-wrap">
+        <input type="search" id="sidebarTabSearch" class="sidebar-search" placeholder="Search menu / sub-tab..." oninput="filterSidebarTabs(this.value)" />
+      </div>
+
+      <div class="nav-group open" data-group="overview">
+        <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)">
+          <span>Overview &amp; CMS</span>
+          <span class="nav-caret">&#9662;</span>
+        </button>
+        <div class="nav-group-body">
+          <button class="side-btn active" data-tab="overview" onclick="showTab('overview', this)">Dashboard</button>
+          <button class="side-btn" data-tab="homeCms" onclick="showTab('homeCms', this)">Home Page Editor (Live)</button>
+        </div>
+      </div>
+
+      <div class="nav-group open" data-group="students">
+        <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)">
+          <span>Students &amp; Academics</span>
+          <span class="nav-caret">&#9662;</span>
+        </button>
+        <div class="nav-group-body">
+          <button class="side-btn" data-tab="admission" onclick="showTab('admission', this)">New Admission Form</button>
+          <button class="side-btn" data-tab="students" onclick="showTab('students', this)">Students Register</button>
+          <button class="side-btn" data-tab="attendance" onclick="showTab('attendance', this)">Attendance Register</button>
+          <button class="side-btn" data-tab="marks" onclick="showTab('marks', this)">Marks &amp; Status Entry</button>
+        </div>
+      </div>
+
+      <div class="nav-group open" data-group="accounts">
+        <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)">
+          <span>Courses &amp; Accounts</span>
+          <span class="nav-caret">&#9662;</span>
+        </button>
+        <div class="nav-group-body">
+          <button class="side-btn" data-tab="courses" onclick="showTab('courses', this)">Courses &amp; Fees</button>
+          <button class="side-btn" data-tab="fees" onclick="showTab('fees', this)">Fees Status (Wise)</button>
+          <button class="side-btn" data-tab="expenses" onclick="showTab('expenses', this)">Expenses Entry</button>
+        </div>
+      </div>
+
+      <div class="nav-group open" data-group="docs">
+        <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)">
+          <span>Documents &amp; Print</span>
+          <span class="nav-caret">&#9662;</span>
+        </button>
+        <div class="nav-group-body">
+          <button class="side-btn" data-tab="idcard" onclick="showTab('idcard', this)">ID Card (PDF/Print)</button>
+          <button class="side-btn" data-tab="markscard" onclick="showTab('markscard', this)">Marks Card</button>
+          <button class="side-btn" data-tab="certificate" onclick="showTab('certificate', this)">Certificate</button>
+        </div>
+      </div>
+
+      <div class="nav-group open" data-group="exams">
+        <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)">
+          <span>Online Exams</span>
+          <span class="nav-caret">&#9662;</span>
+        </button>
+        <div class="nav-group-body">
+          <button class="side-btn" data-tab="examBuilder" onclick="showTab('examBuilder', this)">Online Exam Setup (Admin)</button>
+          <button class="side-btn" data-tab="onlineExam" onclick="showTab('onlineExam', this)">Online Exam Login</button>
+        </div>
+      </div>
+
+      <div class="nav-group open" data-group="admin">
+        <button type="button" class="nav-group-header" onclick="toggleNavGroup(this)">
+          <span>Admin &amp; Cloud Sync</span>
+          <span class="nav-caret">&#9662;</span>
+        </button>
+        <div class="nav-group-body">
+          <button class="side-btn" data-tab="branchTeachers" onclick="showTab('branchTeachers', this)">Branch Teachers</button>
+          <button class="side-btn" data-tab="accessControl" onclick="showTab('accessControl', this)">Logins, Logo &amp; Show/Hide</button>
+          <button class="side-btn" data-tab="settings" onclick="showTab('settings', this)">Supabase / Cloud Sync</button>
+        </div>
+      </div>
     </aside>
 
     <div class="erp-content">
+      <div class="erp-breadcrumb no-print">
+        <span id="erpBreadcrumbGroup" class="crumb-group">Overview &amp; CMS</span>
+        <span class="crumb-sep">/</span>
+        <span id="erpBreadcrumbTab" class="crumb-active">Dashboard</span>
+      </div>
       <!-- 1. Dashboard -->
       <div id="tab-overview" class="tab-pane">
         <h2 class="section-title" style="text-align:left;">Dashboard Overview</h2>

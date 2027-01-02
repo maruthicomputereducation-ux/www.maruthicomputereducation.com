@@ -3786,3 +3786,54 @@ async function deleteRemittance(id) {
     showGreenSuccessBox(`Deleted remittance bill ${item.billNo || id}.`);
   }
 }
+
+
+// ---------- Modern Grouped Sub-Tabs & Breadcrumb Helpers ----------
+function toggleNavGroup(btn) {
+  const grp = btn && btn.closest(".nav-group");
+  if (grp) grp.classList.toggle("open");
+}
+
+function filterSidebarTabs(query) {
+  const q = String(query || "").trim().toLowerCase();
+  document.querySelectorAll(".nav-group").forEach(grp => {
+    let anyVisible = false;
+    grp.querySelectorAll(".side-btn").forEach(btn => {
+      if (btn.classList.contains("hidden") && !btn.dataset.searchHidden) return;
+      const match = !q || btn.textContent.toLowerCase().includes(q);
+      btn.style.display = match ? "" : "none";
+      if (match) anyVisible = true;
+    });
+    grp.style.display = anyVisible ? "" : "none";
+    if (q && anyVisible) grp.classList.add("open");
+  });
+}
+
+function updateErpBreadcrumb(tabId) {
+  const btn = document.querySelector(`.side-btn[data-tab="${tabId}"]`);
+  const grp = btn ? btn.closest(".nav-group") : null;
+  const grpTitle = grp ? (grp.querySelector(".nav-group-header span")?.textContent || "ERP") : "ERP";
+  const tabTitle = btn ? btn.textContent.trim() : (TAB_LABELS[tabId] || tabId);
+  const gEl = document.getElementById("erpBreadcrumbGroup");
+  const tEl = document.getElementById("erpBreadcrumbTab");
+  if (gEl) gEl.textContent = grpTitle;
+  if (tEl) tEl.textContent = tabTitle;
+  if (grp) grp.classList.add("open");
+}
+
+const _origApplyRoleSidebarVisibilityGrouped = applyRoleSidebarVisibility;
+applyRoleSidebarVisibility = function () {
+  _origApplyRoleSidebarVisibilityGrouped();
+  document.querySelectorAll(".nav-group").forEach(grp => {
+    const visibleBtns = Array.from(grp.querySelectorAll(".side-btn")).filter(b => !b.classList.contains("hidden"));
+    grp.classList.toggle("hidden", visibleBtns.length === 0);
+  });
+};
+
+const _origShowTabBreadcrumb = showTab;
+showTab = function (tabId, btn) {
+  _origShowTabBreadcrumb(tabId, btn);
+  const activePane = Array.from(document.querySelectorAll(".tab-pane")).find(p => !p.classList.contains("hidden"));
+  const actualTab = activePane ? activePane.id.replace(/^tab-/, "") : tabId;
+  updateErpBreadcrumb(actualTab);
+};

@@ -64,7 +64,6 @@ CREATE POLICY "Allow anon access for exam_results" ON exam_results FOR ALL USING
 DROP POLICY IF EXISTS "Allow anon access for exam_locks" ON exam_locks;
 CREATE POLICY "Allow anon access for exam_locks" ON exam_locks FOR ALL USING (true) WITH CHECK (true);
 
--- Maruthi Computer Education Center v6 - Supabase Schema
 CREATE TABLE IF NOT EXISTS branch_teachers (
   id TEXT PRIMARY KEY,
   branch_code TEXT NOT NULL,
@@ -129,8 +128,6 @@ CREATE POLICY "Public read portal settings" ON portal_settings FOR SELECT USING 
 DROP POLICY IF EXISTS "Admin upsert portal settings" ON portal_settings;
 CREATE POLICY "Admin upsert portal settings" ON portal_settings FOR ALL USING (true) WITH CHECK (true);
 
-
--- Enable Supabase Realtime for live sync between Branch & Admin logins
 ALTER PUBLICATION supabase_realtime ADD TABLE students;
 ALTER PUBLICATION supabase_realtime ADD TABLE portal_settings;
 ALTER PUBLICATION supabase_realtime ADD TABLE branch_teachers;
