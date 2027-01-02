@@ -1,6 +1,8 @@
 {
-  "name": "Maruthi Computer Education Center ERP",
-  "description": "Complete Computer Education Institute website and ERP management system with admissions, attendance, fees, courses, CR80 ID cards, A4 certificates, statement of marks, Kannada/English online exams, live home CMS, and role-based access control.",
+  "name": "Remix EduTech Institute Web Portal",
+  "description": "A fully responsive frontend and backend website tailored specifically for computer education institutes.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
